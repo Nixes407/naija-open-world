@@ -1,0 +1,682 @@
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
+import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+
+/**
+ * AssetManager.js
+ * ---------------------------------------------------------------------------
+ * Centralized PBR texture, procedural Lagos signage/atlas, and CC0 GLB model
+ * manager for Naija Open World.
+ *
+ * - Loads Poly Haven CC0 512px PBR textures (Diffuse + Normal + Roughness)
+ * - Loads & caches Quaternius CC0 rigged character + animations (Meshopt GLB)
+ * - Loads & caches Kenney CC0 vehicles & urban props (upgraded to PBR)
+ * - Generates high-resolution Lagos shop signboards, window grids, curtain
+ *   walls, roll-up shutters, and Ankara / Lagos clothing textures
+ * - Tracks NEPA-powered emissive materials so city lights & windows respond
+ *   to both day/night transitions and NEPA blackouts
+ */
+
+const PBR_SETS = ['asphalt', 'zinc_roof', 'concrete_wall', 'pavers', 'soil', 'wood'];
+
+export const LAGOS_SHOP_SIGNS = [
+  { title: 'MAMA PUT BUKA', subtitle: 'AMALA • JOLLOF • EWEDU • POUNDED YAM', bg: '#B71C1C', fg: '#FFD54F', accent: '#FFF8E1' },
+  { title: 'POS & TRANSFER', subtitle: 'WITHDRAWAL • DEPOSIT • AIRTIME • DATA', bg: '#0D47A1', fg: '#FFFFFF', accent: '#FFCA28' },
+  { title: 'ROYAL CUTS SALON', subtitle: 'FADE • WAVES • BARBING • HAIRDRESSING', bg: '#1B5E20', fg: '#FFFFFF', accent: '#A5D6A7' },
+  { title: 'ALABA TECH HUB', subtitle: 'PHONES • LAPTOPS • REPAIRS • CHARGERS', bg: '#263238', fg: '#4FC3F7', accent: '#FFFFFF' },
+  { title: 'BET9JA AGENT', subtitle: 'SPORTS BETTING • VIRTUALS • INSTANT PAY', bg: '#00695C', fg: '#FFEB3B', accent: '#FFFFFF' },
+  { title: 'GREENLIFE PHARMACY', subtitle: 'CHEMIST • PRESCRIPTIONS • FIRST AID', bg: '#FFFFFF', fg: '#1B5E20', accent: '#E53935' },
+  { title: 'COLD ROOM & WATER', subtitle: 'PURE WATER • ICE BLOCKS • MINERALS', bg: '#0277BD', fg: '#FFFFFF', accent: '#81D4FA' },
+  { title: 'CHINEDU PROVISIONS', subtitle: 'INDOMIE • GALA • LACASERA • SUPERMARKET', bg: '#E65100', fg: '#FFFFFF', accent: '#FFE082' },
+  { title: 'OSHODI TEXTILES', subtitle: 'ANKARA • LACE • ATIKU • TAILORING', bg: '#6A1B9A', fg: '#FFD700', accent: '#F3E5F5' },
+  { title: 'MAMA NKECHI SUYA', subtitle: 'SPICY BEEF SUYA • KILISHI • MASA', bg: '#4E342E', fg: '#FFAB40', accent: '#FFF3E0' },
+  { title: 'GEN & SOLAR SHOP', subtitle: 'GENERATORS • INVERTERS • BATTERIES', bg: '#37474F', fg: '#FFD740', accent: '#CFD8DC' },
+  { title: 'CHARGING SPOT', subtitle: 'PHONE CHARGING ₦100 • POWER BANK', bg: '#1A237E', fg: '#69F0AE', accent: '#FFFFFF' },
+];
+
+class AssetManager {
+  constructor() {
+    this.texLoader = new THREE.TextureLoader();
+    this.gltfLoader = new GLTFLoader();
+    this.gltfLoader.setMeshoptDecoder(MeshoptDecoder);
+
+    this._pbrCache = new Map();
+    this._materialCache = new Map();
+    this._gltfCache = new Map();
+    this._signTexCache = new Map();
+    this._clothTexCache = new Map();
+    this._windowTexCache = null;
+    this._towerTexCache = null;
+    this._shutterTexCache = null;
+    this._vehiclePaintCache = new Map();
+    this._nepaMaterials = [];
+    this._nepaPowerOn = true;
+    this._nightFactor = 0;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Poly Haven CC0 PBR texture sets                                          */
+  /* ------------------------------------------------------------------------ */
+
+  getPBRSet(name) {
+    if (!PBR_SETS.includes(name)) {
+      throw new Error(`Unknown PBR texture set: ${name}`);
+    }
+    if (this._pbrCache.has(name)) return this._pbrCache.get(name);
+
+    const loadTex = (suffix, isSRGB) => {
+      const tex = this.texLoader.load(`/assets/textures/${name}_${suffix}.jpg`);
+      tex.wrapS = THREE.RepeatWrapping;
+      tex.wrapT = THREE.RepeatWrapping;
+      tex.anisotropy = 4;
+      if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
+      return tex;
+    };
+
+    const set = {
+      map: loadTex('diff', true),
+      normalMap: loadTex('nor', false),
+      roughnessMap: loadTex('rough', false),
+    };
+    this._pbrCache.set(name, set);
+    return set;
+  }
+
+  /**
+   * Create a cached PBR MeshStandardMaterial using a Poly Haven texture set.
+   */
+  createPBRMaterial(setName, {
+    color = '#ffffff',
+    repeatX = 1,
+    repeatY = 1,
+    roughness = 0.88,
+    metalness = 0.0,
+    normalScale = 0.75,
+    side = THREE.FrontSide,
+    cacheKey = null,
+  } = {}) {
+    const key = cacheKey || `${setName}|${color}|${repeatX}x${repeatY}|r${roughness}|m${metalness}|n${normalScale}|s${side}`;
+    if (this._materialCache.has(key)) return this._materialCache.get(key);
+
+    const base = this.getPBRSet(setName);
+    const cloneWithRepeat = (tex) => {
+      if (repeatX === 1 && repeatY === 1) return tex;
+      const t = tex.clone();
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeatX, repeatY);
+      t.needsUpdate = true;
+      return t;
+    };
+
+    const mat = new THREE.MeshStandardMaterial({
+      color: new THREE.Color(color),
+      map: cloneWithRepeat(base.map),
+      normalMap: cloneWithRepeat(base.normalMap),
+      normalScale: new THREE.Vector2(normalScale, normalScale),
+      roughnessMap: cloneWithRepeat(base.roughnessMap),
+      roughness,
+      metalness,
+      side,
+    });
+    this._materialCache.set(key, mat);
+    return mat;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* NEPA dynamic night/power lighting registry                               */
+  /* ------------------------------------------------------------------------ */
+
+  registerNepaMaterial(material, { maxIntensity = 1.1, generatorBacked = false } = {}) {
+    this._nepaMaterials.push({ material, maxIntensity, generatorBacked });
+    this._applyNepaToEntry({ material, maxIntensity, generatorBacked });
+    return material;
+  }
+
+  _applyNepaToEntry(entry) {
+    const powered = this._nepaPowerOn || entry.generatorBacked;
+    const strength = powered ? entry.maxIntensity * this._nightFactor : 0;
+    entry.material.emissiveIntensity = strength;
+  }
+
+  setNepaPower(isOn) {
+    this._nepaPowerOn = Boolean(isOn);
+    for (const entry of this._nepaMaterials) {
+      this._applyNepaToEntry(entry);
+    }
+  }
+
+  get nepaPowerOn() {
+    return this._nepaPowerOn;
+  }
+
+  updateNightLighting(nightFactor) {
+    const clamped = Math.max(0, Math.min(1, nightFactor));
+    if (Math.abs(clamped - this._nightFactor) < 0.01) return;
+    this._nightFactor = clamped;
+    for (const entry of this._nepaMaterials) {
+      this._applyNepaToEntry(entry);
+    }
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Procedural high-res Lagos architectural & signage textures               */
+  /* ------------------------------------------------------------------------ */
+
+  getLagosWindowTextures() {
+    if (this._windowTexCache) return this._windowTexCache;
+
+    // Crisp recessed Nigerian sliding glass window with burglar-proof iron bars
+    const w = 256, h = 256;
+    const diffC = document.createElement('canvas');
+    diffC.width = w; diffC.height = h;
+    const ctx = diffC.getContext('2d');
+
+    const emisC = document.createElement('canvas');
+    emisC.width = w; emisC.height = h;
+    const ectx = emisC.getContext('2d');
+
+    // Outer concrete surround
+    ctx.fillStyle = '#c8bca6';
+    ctx.fillRect(0, 0, w, h);
+
+    // Outer aluminum frame
+    ctx.fillStyle = '#2d333b';
+    ctx.fillRect(14, 14, w - 28, h - 28);
+
+    // Reflective dark glass panes (two sliding halves)
+    const grad = ctx.createLinearGradient(22, 22, w - 22, h - 22);
+    grad.addColorStop(0, '#1c3042');
+    grad.addColorStop(0.45, '#2b4a62');
+    grad.addColorStop(1, '#101d29');
+    ctx.fillStyle = grad;
+    ctx.fillRect(22, 22, w - 44, h - 44);
+
+    // Subtle interior curtain hint
+    ctx.fillStyle = 'rgba(220, 195, 155, 0.16)';
+    ctx.fillRect(26, 26, 48, h - 52);
+    ctx.fillRect(w - 74, 26, 48, h - 52);
+
+    // Center sliding aluminum mullion
+    ctx.fillStyle = '#39424d';
+    ctx.fillRect(w / 2 - 4, 20, 8, h - 40);
+
+    // Burglar-proof wrought iron bars (iconic Lagos detail)
+    ctx.strokeStyle = '#181c20';
+    ctx.lineWidth = 4;
+    for (let y = 52; y < h - 30; y += 36) {
+      ctx.beginPath();
+      ctx.moveTo(22, y);
+      ctx.lineTo(w - 22, y);
+      ctx.stroke();
+    }
+    for (let x = 58; x < w - 30; x += 46) {
+      ctx.beginPath();
+      ctx.moveTo(x, 22);
+      ctx.lineTo(x, h - 22);
+      ctx.stroke();
+    }
+
+    // Bottom concrete sill highlight
+    ctx.fillStyle = '#dfd5c3';
+    ctx.fillRect(6, h - 18, w - 12, 14);
+
+    // Emissive warm bulb glow inside window (masked behind bars)
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, w, h);
+    const eGrad = ectx.createRadialGradient(w / 2, h / 2, 10, w / 2, h / 2, w * 0.45);
+    eGrad.addColorStop(0, '#ffdf9e');
+    eGrad.addColorStop(0.7, '#d99840');
+    eGrad.addColorStop(1, '#4a2b0a');
+    ectx.fillStyle = eGrad;
+    ectx.fillRect(24, 24, w - 48, h - 48);
+    // Dark bars silhouetted against lit room
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(w / 2 - 4, 20, 8, h - 40);
+    ectx.strokeStyle = '#000000';
+    ectx.lineWidth = 4;
+    for (let y = 52; y < h - 30; y += 36) {
+      ectx.beginPath(); ectx.moveTo(22, y); ectx.lineTo(w - 22, y); ectx.stroke();
+    }
+
+    const map = new THREE.CanvasTexture(diffC);
+    map.colorSpace = THREE.SRGBColorSpace;
+    const emissiveMap = new THREE.CanvasTexture(emisC);
+    emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+    this._windowTexCache = { map, emissiveMap };
+    return this._windowTexCache;
+  }
+
+  getGlassTowerTextures() {
+    if (this._towerTexCache) return this._towerTexCache;
+
+    const w = 512, h = 512;
+    const diffC = document.createElement('canvas');
+    diffC.width = w; diffC.height = h;
+    const ctx = diffC.getContext('2d');
+
+    const emisC = document.createElement('canvas');
+    emisC.width = w; emisC.height = h;
+    const ectx = emisC.getContext('2d');
+
+    // Deep Victoria Island / Lekki curtain-wall base
+    ctx.fillStyle = '#142636';
+    ctx.fillRect(0, 0, w, h);
+    ectx.fillStyle = '#000000';
+    ectx.fillRect(0, 0, w, h);
+
+    const cols = 8, rows = 8;
+    const cw = w / cols, ch = h / rows;
+
+    // Seeded pseudo-random for consistent office window patterns
+    let seed = 42;
+    const rand = () => {
+      seed = (seed * 1664525 + 1013904223) >>> 0;
+      return seed / 4294967296;
+    };
+
+    for (let r = 0; r < rows; r++) {
+      // Floor concrete spandrel band
+      ctx.fillStyle = '#263848';
+      ctx.fillRect(0, r * ch, w, ch * 0.28);
+
+      for (let c = 0; c < cols; c++) {
+        const x = c * cw + 4;
+        const y = r * ch + ch * 0.30;
+        const pw = cw - 8;
+        const ph = ch * 0.66;
+
+        // Sky-tinted glass pane gradient
+        const g = ctx.createLinearGradient(x, y, x, y + ph);
+        const shade = 0.85 + rand() * 0.3;
+        g.addColorStop(0, `rgb(${Math.round(46 * shade)}, ${Math.round(92 * shade)}, ${Math.round(126 * shade)})`);
+        g.addColorStop(1, `rgb(${Math.round(24 * shade)}, ${Math.round(52 * shade)}, ${Math.round(74 * shade)})`);
+        ctx.fillStyle = g;
+        ctx.fillRect(x, y, pw, ph);
+
+        // Specular diagonal glass sheen
+        ctx.fillStyle = 'rgba(200, 235, 255, 0.08)';
+        ctx.beginPath();
+        ctx.moveTo(x, y);
+        ctx.lineTo(x + pw * 0.6, y);
+        ctx.lineTo(x, y + ph * 0.6);
+        ctx.closePath();
+        ctx.fill();
+
+        // ~45% of office panes glow warmly or cool-white at night
+        if (rand() < 0.48) {
+          ectx.fillStyle = rand() < 0.7 ? '#ffe3a8' : '#b8e2ff';
+          ectx.fillRect(x + 2, y + 2, pw - 4, ph - 4);
+        }
+      }
+    }
+
+    // Crisp aluminum vertical & horizontal mullions
+    ctx.fillStyle = '#4c5c6b';
+    for (let c = 0; c <= cols; c++) ctx.fillRect(c * cw - 2, 0, 4, h);
+    for (let r = 0; r <= rows; r++) ctx.fillRect(0, r * ch - 2, w, 4);
+
+    const map = new THREE.CanvasTexture(diffC);
+    map.wrapS = THREE.RepeatWrapping;
+    map.wrapT = THREE.RepeatWrapping;
+    map.colorSpace = THREE.SRGBColorSpace;
+    map.anisotropy = 4;
+
+    const emissiveMap = new THREE.CanvasTexture(emisC);
+    emissiveMap.wrapS = THREE.RepeatWrapping;
+    emissiveMap.wrapT = THREE.RepeatWrapping;
+    emissiveMap.colorSpace = THREE.SRGBColorSpace;
+
+    this._towerTexCache = { map, emissiveMap };
+    return this._towerTexCache;
+  }
+
+  getShopShutterTexture() {
+    if (this._shutterTexCache) return this._shutterTexCache;
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+
+    ctx.fillStyle = '#3a424a';
+    ctx.fillRect(0, 0, 256, 256);
+
+    for (let y = 0; y < 256; y += 12) {
+      ctx.fillStyle = '#4d5761';
+      ctx.fillRect(0, y, 256, 5);
+      ctx.fillStyle = '#252b31';
+      ctx.fillRect(0, y + 5, 256, 3);
+      ctx.fillStyle = '#3e4750';
+      ctx.fillRect(0, y + 8, 256, 4);
+    }
+    // Subtle weathering & padlock bar at bottom
+    ctx.fillStyle = 'rgba(92, 58, 33, 0.18)';
+    ctx.fillRect(0, 210, 256, 46);
+    ctx.fillStyle = '#1b2025';
+    ctx.fillRect(0, 240, 256, 16);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    this._shutterTexCache = tex;
+    return tex;
+  }
+
+  getShopSignMaterial(index) {
+    const def = LAGOS_SHOP_SIGNS[index % LAGOS_SHOP_SIGNS.length];
+    const key = `sign_${index % LAGOS_SHOP_SIGNS.length}`;
+    if (this._signTexCache.has(key)) return this._signTexCache.get(key);
+
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const ctx = c.getContext('2d');
+
+    // Background with subtle gradient & metallic border
+    ctx.fillStyle = def.bg;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = def.accent;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, 502, 118);
+
+    // Side accent stripe
+    ctx.fillStyle = def.accent;
+    ctx.fillRect(10, 10, 14, 108);
+    ctx.fillRect(488, 10, 14, 108);
+
+    // Bold Nigerian shop title
+    ctx.fillStyle = def.fg;
+    ctx.font = 'bold 42px Arial, Helvetica, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(def.title, 256, 48);
+
+    // Subtitle
+    ctx.fillStyle = def.accent;
+    ctx.font = 'bold 18px Arial, Helvetica, sans-serif';
+    ctx.fillText(def.subtitle, 256, 94);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+
+    const mat = new THREE.MeshStandardMaterial({
+      map: tex,
+      emissiveMap: tex,
+      emissive: new THREE.Color('#ffffff'),
+      emissiveIntensity: 0,
+      roughness: 0.45,
+      metalness: 0.1,
+    });
+    this.registerNepaMaterial(mat, { maxIntensity: 0.75, generatorBacked: index % 3 === 0 });
+    this._signTexCache.set(key, mat);
+    return mat;
+  }
+
+  createSignBoardTexture(title, subtitle, bg = '#006400', fg = '#FFFFFF', accent = '#FFD700') {
+    const c = document.createElement('canvas');
+    c.width = 512; c.height = 128;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = bg;
+    ctx.fillRect(0, 0, 512, 128);
+    ctx.strokeStyle = accent;
+    ctx.lineWidth = 6;
+    ctx.strokeRect(5, 5, 502, 118);
+    ctx.fillStyle = fg;
+    ctx.font = 'bold 40px Arial, sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(title, 256, 46);
+    ctx.fillStyle = accent;
+    ctx.font = 'bold 20px Arial, sans-serif';
+    ctx.fillText(subtitle, 256, 92);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    return tex;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Character fabric textures (Ankara, Suit, Streetwear, Agbada, Denim)      */
+  /* ------------------------------------------------------------------------ */
+
+  getClothTexture(style = 'streetwear', primaryColor = '#1e3a5f', accentColor = '#ffd700') {
+    const key = `${style}|${primaryColor}|${accentColor}`;
+    if (this._clothTexCache.has(key)) return this._clothTexCache.get(key);
+
+    const c = document.createElement('canvas');
+    c.width = 256; c.height = 256;
+    const ctx = c.getContext('2d');
+    ctx.fillStyle = primaryColor;
+    ctx.fillRect(0, 0, 256, 256);
+
+    if (style === 'ankara') {
+      // Vibrant geometric Nigerian Ankara wax-print pattern
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 4;
+      for (let y = 0; y < 256; y += 32) {
+        for (let x = 0; x < 256; x += 32) {
+          ctx.beginPath();
+          ctx.arc(x + 16, y + 16, 11, 0, Math.PI * 2);
+          ctx.stroke();
+          ctx.fillStyle = (x + y) % 64 === 0 ? '#E53935' : '#00C853';
+          ctx.beginPath();
+          ctx.moveTo(x + 16, y + 6);
+          ctx.lineTo(x + 24, y + 16);
+          ctx.lineTo(x + 16, y + 26);
+          ctx.lineTo(x + 8, y + 16);
+          ctx.closePath();
+          ctx.fill();
+        }
+      }
+    } else if (style === 'agbada') {
+      // Subtle embroidered traditional vertical stripes + woven sheen
+      ctx.fillStyle = 'rgba(255, 215, 0, 0.22)';
+      for (let x = 0; x < 256; x += 24) {
+        ctx.fillRect(x, 0, 4, 256);
+      }
+      ctx.strokeStyle = accentColor;
+      ctx.lineWidth = 2;
+      for (let y = 0; y < 256; y += 32) {
+        ctx.beginPath();
+        ctx.moveTo(0, y);
+        ctx.lineTo(256, y);
+        ctx.stroke();
+      }
+    } else if (style === 'suit' || style === 'designer') {
+      // Fine tailored weave / subtle pinstripe
+      ctx.fillStyle = 'rgba(255,255,255,0.06)';
+      for (let x = 0; x < 256; x += 12) ctx.fillRect(x, 0, 1, 256);
+    } else {
+      // Subtle cotton/denim micro-weave
+      ctx.fillStyle = 'rgba(0,0,0,0.07)';
+      for (let y = 0; y < 256; y += 4) ctx.fillRect(0, y, 256, 1);
+      ctx.fillStyle = 'rgba(255,255,255,0.05)';
+      for (let x = 0; x < 256; x += 4) ctx.fillRect(x, 0, 1, 256);
+    }
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(3, 3);
+    this._clothTexCache.set(key, tex);
+    return tex;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* GLB Loaders (Character, Vehicles, Props)                                 */
+  /* ------------------------------------------------------------------------ */
+
+  async _loadGLTF(url) {
+    if (this._gltfCache.has(url)) return this._gltfCache.get(url);
+    const promise = Promise.resolve(MeshoptDecoder.ready).then(() => (
+      new Promise((resolve, reject) => {
+        this.gltfLoader.load(url, resolve, undefined, reject);
+      })
+    ));
+    this._gltfCache.set(url, promise);
+    return promise;
+  }
+
+  /**
+   * Load the Quaternius CC0 rigged humanoid + animation clips.
+   * Returns a fresh clone via SkeletonUtils so player and NPCs each own
+   * independent skeletons and AnimationMixers.
+   */
+  async loadRiggedHuman() {
+    const [charGltf, animGltf] = await Promise.all([
+      this._loadGLTF('/assets/models/character/character.glb'),
+      this._loadGLTF('/assets/models/character/animations.glb'),
+    ]);
+    const scene = SkeletonUtils.clone(charGltf.scene);
+    scene.traverse((obj) => {
+      if (obj.isMesh) {
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        obj.frustumCulled = false;
+      }
+    });
+    return {
+      scene,
+      animations: animGltf.animations || [],
+    };
+  }
+
+  /**
+   * Load a Kenney CC0 vehicle GLB and optionally apply a custom Lagos paint
+   * colormap (e.g. 'danfo', 'npf', 'brt', 'black', 'white', 'silver', 'burgundy').
+   */
+  async loadVehicle(modelName, paintVariant = null) {
+    const gltf = await this._loadGLTF(`/assets/models/vehicles/${modelName}.glb`);
+    const clone = gltf.scene.clone(true);
+
+    let paintTex = null;
+    if (paintVariant) {
+      paintTex = await this._getVehiclePaintTexture(paintVariant);
+    }
+
+    clone.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow = true;
+      child.receiveShadow = true;
+
+      const oldMat = child.material;
+      const mat = new THREE.MeshStandardMaterial({
+        map: paintTex || (oldMat && oldMat.map) || null,
+        color: new THREE.Color('#ffffff'),
+        roughness: child.name.includes('wheel') ? 0.85 : 0.28,
+        metalness: child.name.includes('wheel') ? 0.12 : 0.32,
+      });
+      child.material = mat;
+    });
+
+    return clone;
+  }
+
+  async _getVehiclePaintTexture(variant) {
+    if (this._vehiclePaintCache.has(variant)) return this._vehiclePaintCache.get(variant);
+
+    // Load original Kenney colormap and re-tint the body paint swatches while
+    // preserving black tires, dark glass, white headlights, red taillights, chrome.
+    const img = await new Promise((resolve, reject) => {
+      const i = new Image();
+      i.crossOrigin = 'anonymous';
+      i.onload = () => resolve(i);
+      i.onerror = reject;
+      i.src = '/assets/models/vehicles/Textures/colormap.png';
+    });
+
+    const paletteMap = {
+      danfo:    '#F5B800', // Iconic Lagos Danfo Yellow
+      brt:      '#0277BD', // Lagos BRT Sky Blue
+      npf:      '#14213D', // Nigeria Police Force Dark Navy
+      black:    '#1C1E22', // Lekki Matte/Gloss Black SUV
+      white:    '#E8ECEF', // Pearl White Prado/Camry
+      silver:   '#9EA7B0', // Metallic Silver Sedan
+      burgundy: '#6E1423', // Deep Wine Red SUV
+      forest:   '#1E4631', // Deep Emerald Sedan
+    };
+    const hex = paletteMap[variant];
+    if (!hex) return null;
+
+    const c = document.createElement('canvas');
+    c.width = img.width;
+    c.height = img.height;
+    const ctx = c.getContext('2d');
+    ctx.drawImage(img, 0, 0);
+
+    const imgData = ctx.getImageData(0, 0, c.width, c.height);
+    const d = imgData.data;
+    const target = new THREE.Color(hex);
+    const tr = Math.round(target.r * 255);
+    const tg = Math.round(target.g * 255);
+    const tb = Math.round(target.b * 255);
+
+    // Kenney car colormap is an 8x4 swatch grid; body paint swatches are vivid
+    // saturated hues (orange, blue, green, purple, pink, yellow, beige) while
+    // dark greys/blacks (tires/glass), pure white (headlights), and bottom-row
+    // red (taillights) stay untouched!
+    const cellW = c.width / 8;
+    const cellH = c.height / 4;
+    for (let y = 0; y < c.height; y++) {
+      const row = Math.floor(y / cellH);
+      for (let x = 0; x < c.width; x++) {
+        const col = Math.floor(x / cellW);
+        // Preserve dark tire/trim swatches (row 2 cols 1..5), white headlights (row 2 col 6, row 3 col 0),
+        // red taillights (row 3 col 2), amber turn signals (row 3 col 1 & 6), black void (row 0 cols 3..7).
+        const keep =
+          (row === 0 && col >= 3) ||
+          (row === 2 && col >= 1 && col <= 6) ||
+          (row === 3 && (col === 0 || col === 1 || col === 2 || col === 6));
+        if (keep) continue;
+
+        const idx = (y * c.width + x) * 4;
+        // Preserve subtle vertical/horizontal shading gradient inside each swatch
+        const luma = (0.299 * d[idx] + 0.587 * d[idx + 1] + 0.114 * d[idx + 2]) / 255;
+        const shade = 0.72 + luma * 0.42;
+        d[idx]     = Math.min(255, Math.round(tr * shade));
+        d[idx + 1] = Math.min(255, Math.round(tg * shade));
+        d[idx + 2] = Math.min(255, Math.round(tb * shade));
+      }
+    }
+    ctx.putImageData(imgData, 0, 0);
+
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.flipY = false; // glTF textures have flipY=false
+    this._vehiclePaintCache.set(variant, tex);
+    return tex;
+  }
+
+  /**
+   * Load a Kenney CC0 retro-urban prop GLB, upgrading KHR_materials_unlit
+   * MeshBasicMaterial to PBR MeshStandardMaterial so shadows & lighting work.
+   */
+  async loadProp(modelName, { roughness = 0.72, metalness = 0.25 } = {}) {
+    const gltf = await this._loadGLTF(`/assets/models/props/${modelName}.glb`);
+    const clone = gltf.scene.clone(true);
+
+    clone.traverse((child) => {
+      if (!child.isMesh) return;
+      child.castShadow = true;
+      child.receiveShadow = true;
+      const src = child.material;
+      if (src) {
+        const std = new THREE.MeshStandardMaterial({
+          color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
+          map: src.map || null,
+          roughness,
+          metalness,
+        });
+        if (std.map) std.map.colorSpace = THREE.SRGBColorSpace;
+        child.material = std;
+      }
+    });
+    return clone;
+  }
+}
+
+export const assets = new AssetManager();
+export default assets;

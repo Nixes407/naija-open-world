@@ -1,813 +1,697 @@
 import * as THREE from 'three';
 import * as CANNON from 'cannon-es';
-import { DANFO_YELLOW, WORLD_SIZE } from '../core/Renderer.js';
+import assets from '../core/AssetManager.js';
 
 /**
  * CharacterController.js
  * ---------------------------------------------------------------------------
- * The player: a yellow (danfo) capsule that walks around Lagos with WASD while
- * a third-person camera orbits behind and above it.
- *
- * The capsule is a real `cannon-es` rigid body (Sprint 1's physics stack), so
- * gravity, jumping, collisions and the 500m x 500m world bounds come from the
- * simulation instead of being faked in the update loop.
- *
- * Geometry conventions (kept identical for physics and visuals):
- *   - the physics body is a capsule = two spheres of PLAYER_RADIUS offset
- *     +/-PLAYER_HALF_HEIGHT along local Y;
- *   - the body centre therefore sits CENTER_HEIGHT = radius + halfHeight above
- *     the ground when standing, and the capsule is exactly 2 * CENTER_HEIGHT tall;
- *   - the visual mesh and the camera rig both use that same "feet origin"
- *     (origin on the ground, capsule growing upwards), so there is a single
- *     offset constant to reason about.
+ * Real rigged & skeletally animated 3D Lagos protagonist using Quaternius CC0
+ * humanoid (`character.glb` + `animations.glb`) with:
+ *   - Built-in CANNON-ES physics world (`this.world`) shared by RoadNetwork &
+ *     CollisionSystem
+ *   - Bone-partitioned PBR materials (Skin, Nigerian Outfit/Ankara/Agbada/Suit,
+ *     Trousers, Shoes) customized live by CharacterCreator
+ *   - Head/neck bone-attached 3D Nigerian hairstyles, beard & accessories
+ *   - Smooth THREE.AnimationMixer crossfading (Idle, Walk, Jog, Sprint, Jump)
+ *   - GTA V-style over-the-shoulder third-person camera (`V` cycles presets,
+ *     mouse wheel zooms, pointer-lock + click-drag + Q/E + MobileControls)
  */
 
-/** Capsule radius (m). */
-const PLAYER_RADIUS = 0.45;
-/** Distance from the capsule centre to each cap centre (m). */
-const PLAYER_HALF_HEIGHT = 0.55;
-/** Feet -> capsule centre (m). */
-const CENTER_HEIGHT = PLAYER_RADIUS + PLAYER_HALF_HEIGHT;
-/** Capsule height in metres (2.0). */
-const PLAYER_HEIGHT = CENTER_HEIGHT * 2;
-
-const WALK_SPEED = 6.2; // m/s (~22 km/h, brisk Lagos stroll)
-const SPRINT_SPEED = 11.5; // m/s
-const JUMP_SPEED = 6.4; // m/s  => ~1.0m jump under 20 m/s^2 gravity
-const MAX_GROUND_SPEED = 14;
+const CAMERA_MODES = [
+  { name: 'GTA Close',  dist: 3.4, height: 1.62, shoulder: 0.48 },
+  { name: 'GTA Medium', dist: 5.2, height: 1.85, shoulder: 0.42 },
+  { name: 'GTA Wide',   dist: 7.4, height: 2.25, shoulder: 0.25 },
+];
 
 export class CharacterController {
-  /**
-   * @param {object} options
-   * @param {import('../core/Renderer.js').Renderer} options.renderer
-   * @param {import('../core/InputManager.js').InputManager} options.input
-   * @param {import('../ui/MobileControls.js').default} [options.mobileControls]
-   *   touch controls; when omitted (or inactive) the keyboard/mouse input wins
-   */
-  constructor({ renderer, input, mobileControls = null }) {
-    this.renderer = renderer;
-    this.input = input;
-    this.scene = renderer.scene;
-    this._mobile = mobileControls;
+  constructor({ renderer, input, mobileControls } = {}) {
+    this.renderer       = renderer;
+    this.scene          = renderer.scene;
+    this.camera         = renderer.camera;
+    this.input          = input;
+    this.mobileControls = mobileControls;
 
-    // Proximity context detection
-    this._lastContext = 'default';
-    // No vehicles exist yet, so nothing flips this to true during play.
-    // VehicleSystem will own it in a later sprint; until then it is a stub
-    // that can be driven directly (see setInVehicle below).
-    this._inVehicle = false;
-
-    /* ---------------------------------------------------------------------- */
-    /* Visual: humanoid figure (head / torso / arms / legs)                    */
-    /* ---------------------------------------------------------------------- */
-    // Only the *visual* changed here: the old danfo-yellow capsule blob
-    // (createCapsuleGeometry) is replaced by a recognisable human figure built
-    // from primitives. The CANNON physics body further down is untouched, and
-    // the figure keeps the same "feet origin" convention as the capsule did, so
-    // every position/rotation line in _updateMovement still works unchanged on
-    // the Group.
-    this.mesh = this._buildHumanoidMesh();
-    this.mesh.name = 'Player';
-
-    // Contact patch on the ground: reads as weight and confirms the height math.
-    const contact = new THREE.Mesh(
-      new THREE.RingGeometry(PLAYER_RADIUS * 0.7, PLAYER_RADIUS * 1.1, 24),
-      new THREE.MeshBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.2, depthWrite: false }),
-    );
-    contact.rotation.x = -Math.PI / 2;
-    contact.position.y = 0.02;
-    this.mesh.add(contact);
-
-    this.scene.add(this.mesh);
-
-    /* ---------------------------------------------------------------------- */
-    /* Physics world                                                           */
-    /* ---------------------------------------------------------------------- */
-    this.world = new CANNON.World({ gravity: new CANNON.Vec3(0, -20, 0) });
+    // ── CANNON-ES Physics World (shared with RoadNetwork & CollisionSystem) ──
+    this.world = new CANNON.World({
+      gravity: new CANNON.Vec3(0, -22, 0),
+    });
     this.world.broadphase = new CANNON.SAPBroadphase(this.world);
     this.world.allowSleep = false;
-    this.world.defaultContactMaterial.friction = 0.12;
-    this.world.defaultContactMaterial.restitution = 0;
-    this.world.solver.iterations = 12;
 
-    const groundMaterial = new CANNON.Material('ground');
-    this.playerMaterial = new CANNON.Material('player');
+    const groundMat = new CANNON.Material('ground');
+    const playerMat = new CANNON.Material('player');
     this.world.addContactMaterial(
-      new CANNON.ContactMaterial(groundMaterial, this.playerMaterial, {
-        friction: 0.05,
-        restitution: 0,
-        contactEquationStiffness: 1e8,
-        contactEquationRelaxation: 3,
-      }),
+      new CANNON.ContactMaterial(groundMat, playerMat, {
+        friction: 0.0,
+        restitution: 0.0,
+      })
     );
-
-    // Static ground: an infinite plane at y = 0 (matches the visual plane).
-    const groundBody = new CANNON.Body({ mass: 0, shape: new CANNON.Plane(), material: groundMaterial });
-    groundBody.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
-    this.world.addBody(groundBody);
-
-    // Player: capsule = two spheres offset along the local Y axis. (Only these
-    // two shapes - a third sphere at the centre would make the ground probe
-    // below hit the player itself.)
-    this.body = new CANNON.Body({
-      mass: 78,
-      material: this.playerMaterial,
-      angularDamping: 1, // no rag-dolling for now
-      linearDamping: 0.02,
-      fixedRotation: true,
+    const groundPlane = new CANNON.Body({
+      type: CANNON.Body.STATIC,
+      material: groundMat,
     });
-    this.body.addShape(new CANNON.Sphere(PLAYER_RADIUS), new CANNON.Vec3(0, +PLAYER_HALF_HEIGHT, 0));
-    this.body.addShape(new CANNON.Sphere(PLAYER_RADIUS), new CANNON.Vec3(0, -PLAYER_HALF_HEIGHT, 0));
-    this.body.updateMassProperties();
-    this.body.position.set(0, CENTER_HEIGHT + 0.05, 0);
+    groundPlane.addShape(new CANNON.Plane());
+    groundPlane.quaternion.setFromEuler(-Math.PI / 2, 0, 0);
+    this.world.addBody(groundPlane);
+    this._playerPhysicsMat = playerMat;
+
+    // ── Movement tuning ──────────────────────────────────────────────────
+    this.walkSpeed   = 4.8;
+    this.sprintSpeed = 9.6;
+    this.jumpForce   = 8.2;
+    this.isGrounded  = false;
+    this.isSprinting = false;
+    this.isMoving    = false;
+
+    // ── GTA V Over-the-shoulder Camera ───────────────────────────────────
+    this.cameraYaw      = Math.PI;
+    this.cameraPitch    = 0.16;
+    this.cameraModeIdx  = 1;
+    this.cameraDist     = CAMERA_MODES[1].dist;
+    this.cameraHeight   = CAMERA_MODES[1].height;
+    this.cameraShoulder = CAMERA_MODES[1].shoulder;
+    this._smoothCamPos  = new THREE.Vector3(0, 3.2, 6);
+    this._smoothLookAt  = new THREE.Vector3(0, 1.4, 0);
+    this._camInit       = false;
+
+    /** Live world position vector read by Renderer & MiniMap. */
+    this.position = new THREE.Vector3(-25, 0, 25);
+
+    // ── Appearance state (updated live by CharacterCreator) ──────────────
+    this._appearance = {
+      skinTone: '#8D5524',
+      hairStyle: 'fade',
+      hairColor: '#1a1a1a',
+      beard: 'clean',
+      clothes: 'streetwear',
+      shoes: 'sneakers',
+      accessory: 'none',
+    };
+
+    // ── Root visual group & skeletal animation rig ───────────────────────
+    this.mesh = new THREE.Group();
+    this.mesh.name = 'player';
+    this.scene.add(this.mesh);
+
+    this._rigContainer = new THREE.Group();
+    this.mesh.add(this._rigContainer);
+
+    this._mixer = null;
+    this._actions = {};
+    this._activeAnim = null;
+    this._rigLoaded = false;
+    this._headBone = null;
+    this._neckBone = null;
+    this._headDecorGroup = null;
+    this._neckDecorGroup = null;
+
+    this._charMats = {
+      skin: new THREE.MeshStandardMaterial({
+        color: '#8D5524',
+        roughness: 0.62,
+        metalness: 0.02,
+      }),
+      shirt: new THREE.MeshStandardMaterial({
+        color: '#ffffff',
+        roughness: 0.80,
+        metalness: 0.04,
+      }),
+      trousers: new THREE.MeshStandardMaterial({
+        color: '#223142',
+        roughness: 0.85,
+        metalness: 0.04,
+      }),
+      shoes: new THREE.MeshStandardMaterial({
+        color: '#1b1d20',
+        roughness: 0.52,
+        metalness: 0.12,
+      }),
+      hair: new THREE.MeshStandardMaterial({
+        color: '#181512',
+        roughness: 0.88,
+        metalness: 0.04,
+      }),
+    };
+
+    this._fallbackMesh = null;
+
+    this._buildPhysicsBody();
+    this._buildTempFallback();
+    this._loadRiggedCharacter();
+
+    // Start on open central avenue right beside Oshodi Motor Park & Pedestrian Bridge
+    this.setPosition(-25, 0.2, 25);
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Physics Capsule Body                                                     */
+  /* ------------------------------------------------------------------------ */
+
+  _buildPhysicsBody() {
+    this.body = new CANNON.Body({
+      mass: 72,
+      fixedRotation: true,
+      linearDamping: 0.06,
+      allowSleep: false,
+      material: this._playerPhysicsMat,
+    });
+
+    const radius = 0.36;
+    this.body.addShape(new CANNON.Sphere(radius), new CANNON.Vec3(0, -0.54, 0));
+    this.body.addShape(new CANNON.Cylinder(radius, radius, 0.9, 8), new CANNON.Vec3(0, 0.0, 0));
+    this.body.addShape(new CANNON.Sphere(radius), new CANNON.Vec3(0, 0.54, 0));
+
+    this.body.position.set(-25, 1.4, 25);
     this.world.addBody(this.body);
 
-    // World bounds: invisible walls at the edge of the 500m x 500m plane.
-    this._addBoundaryWalls();
-
-    this.groundContact = true; // optimistic on the first frame
-    this._jumpLatch = false;
-    /** Surface normal under the player (stays +Y until slopes exist). */
-    this.groundNormal = new CANNON.Vec3(0, 1, 0);
-    this._tmpNormal = new CANNON.Vec3();
-
-    /* ---------------------------------------------------------------------- */
-    /* Third-person camera rig                                                 */
-    /* ---------------------------------------------------------------------- */
-    this.rig = new THREE.Group();
-    this.rig.name = 'CameraRig';
-    this.pivot = new THREE.Object3D(); // what the camera orbits: the capsule centre
-    this.pivot.position.y = CENTER_HEIGHT;
-    this.rig.add(this.pivot);
-    this.scene.add(this.rig);
-
-    this.yaw = 0; // 0 => looking towards -Z
-    this.pitch = -0.26; // slight downward tilt: camera sits above the player
-    this.minPitch = -1.15; // looking down
-    this.maxPitch = 0.62; // looking up
-
-    this.cameraDistance = 7.2;
-    this.minDistance = 3.2;
-    this.maxDistance = 16;
-
-    this._desiredCamera = new THREE.Vector3();
-    this._smoothedCamera = new THREE.Vector3();
-    this._lookAt = new THREE.Vector3();
-    this._smoothedLookAt = new THREE.Vector3();
-    this._moveDirection = new THREE.Vector3();
-    this._cameraForward = new THREE.Vector3();
-    this._cameraRight = new THREE.Vector3();
-
-    this._firstFrame = true;
-    this.speed = 0;
-
-    this.rig.position.set(this.body.position.x, this.body.position.y - CENTER_HEIGHT, this.body.position.z);
-    this.mesh.position.copy(this.rig.position);
-  }
-
-  /* ------------------------------------------------------------------------ */
-  /* Setup helpers                                                             */
-  /* ------------------------------------------------------------------------ */
-
-  _addBoundaryWalls() {
-    const limit = WORLD_SIZE / 2;
-    const thickness = 2;
-    const height = 12;
-    const wallShape = new CANNON.Box(new CANNON.Vec3(limit + thickness, height, thickness));
-
-    const walls = [
-      [0, -limit, 0], // north (+Z side of the wall faces the playfield)
-      [0, limit, Math.PI], // south
-      [-limit, 0, Math.PI / 2], // west
-      [limit, 0, -Math.PI / 2], // east
-    ];
-
-    this._wallBodies = [];
-    for (const [x, z, rotationY] of walls) {
-      const body = new CANNON.Body({ mass: 0, shape: wallShape });
-      body.position.set(x, height / 2, z);
-      body.quaternion.setFromEuler(0, rotationY, 0);
-      this.world.addBody(body);
-      this._wallBodies.push(body);
-    }
-  }
-
-  /* ------------------------------------------------------------------------ */
-  /* Frame update                                                              */
-  /* ------------------------------------------------------------------------ */
-
-  /**
-   * @param {number} dt seconds since the previous frame
-   * @param {object} [env] environment snapshot from the TimeSystem (sprint hook)
-   */
-  update(dt, env) {
-    // Mobile input override: read the touch state once per frame. This also
-    // consumes the joystick/look accumulators, so it must happen exactly once
-    // per frame (see MobileControls.getMobileInput).
-    let mobileInput = null;
-    if (this._mobile && this._mobile.isActive()) {
-      mobileInput = this._mobile.getMobileInput();
-    }
-
-    this._updateLook(dt, mobileInput);
-    this._updateMovement(dt, env, mobileInput);
-    this._updateCamera(dt);
-
-    this._updateMobileContext();
-
-    this._animateWalk();
-  }
-
-  _updateLook(dt, mobileInput = null) {
-    const mouse = this.input.consumeLookDelta();
-    const keyboardYaw = this.input.getLookAxis() * 1.8 * dt; // Q / E
-
-    this.yaw += mouse.yaw + keyboardYaw;
-    this.pitch = THREE.MathUtils.clamp(this.pitch + mouse.pitch, this.minPitch, this.maxPitch);
-
-    // Touch look (right-hand drag zone). Same sign convention as the mouse
-    // above: dragging right / down turns the camera the same way it does with
-    // pointer lock. MobileControls already scales the deltas.
-    if (mobileInput) {
-      this.yaw -= mobileInput.lookDeltaX;
-      this.pitch = THREE.MathUtils.clamp(
-        this.pitch - mobileInput.lookDeltaY,
-        this.minPitch,
-        this.maxPitch,
-      );
-    }
-
-    // Wheel zooms the third-person camera.
-    const wheel = this.input.consumeWheel();
-    if (wheel !== 0) {
-      this.cameraDistance = THREE.MathUtils.clamp(
-        this.cameraDistance + wheel * 0.01,
-        this.minDistance,
-        this.maxDistance,
-      );
-    }
-  }
-
-  _updateMovement(dt, env, mobileInput = null) {
-    const body = this.body;
-
-    // Input source: the touch controls when they are live, keyboard/mouse
-    // otherwise. Only the *reading* differs - every line of physics below
-    // (velocity blending, MAX_GROUND_SPEED clamp, jump latch, mesh sync) is
-    // shared, so touch and keyboard produce exactly the same motion.
-    let move;
-    let sprinting;
-    let jumpPressed;
-
-    if (mobileInput) {
-      // Joystick: moveY is negative pushing forward (up the screen) and moveX
-      // is positive strafing right, which is the same convention
-      // InputManager.getMoveVector() uses for WASD.
-      move = { x: mobileInput.moveX, z: mobileInput.moveY };
-      sprinting = mobileInput.sprint;
-      jumpPressed = mobileInput.jump;
-    } else {
-      move = this.input.getMoveVector();
-      sprinting = this.input.sprinting;
-      jumpPressed = this.input.wantsJump;
-    }
-
-    const speed = sprinting ? SPRINT_SPEED : WALK_SPEED;
-
-    // Camera-relative movement on the ground plane.
-    this._cameraForward.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
-    this._cameraRight.set(Math.cos(this.yaw), 0, -Math.sin(this.yaw));
-
-    this._moveDirection
-      .set(0, 0, 0)
-      .addScaledVector(this._cameraForward, -move.z)
-      .addScaledVector(this._cameraRight, move.x);
-
-    const moving = this._moveDirection.lengthSq() > 1e-6;
-    if (moving) this._moveDirection.normalize();
-
-    // `groundContact` comes from the previous physics step (see
-    // _updateGroundContact) - one frame of latency, which is imperceptible and
-    // keeps jumping responsive because the impulse is applied before the step.
-    const wantsJump = jumpPressed && !this._jumpLatch;
-    if (wantsJump && this.groundContact) {
-      body.velocity.y = JUMP_SPEED;
-      this._jumpLatch = true;
-    } else if (!jumpPressed) {
-      this._jumpLatch = false;
-    }
-
-    // Horizontal velocity is driven directly: crisp, frame-rate independent
-    // control, while cannon-es still resolves gravity and collisions.
-    const targetVx = this._moveDirection.x * speed;
-    const targetVz = this._moveDirection.z * speed;
-    const blend = moving ? (this.groundContact ? 1 : 0.06) : this.groundContact ? 0.85 : 0.02;
-
-    body.velocity.x = THREE.MathUtils.lerp(body.velocity.x, targetVx, blend);
-    body.velocity.z = THREE.MathUtils.lerp(body.velocity.z, targetVz, blend);
-
-    const horizontal = Math.hypot(body.velocity.x, body.velocity.z);
-    if (horizontal > MAX_GROUND_SPEED) {
-      const clamp = MAX_GROUND_SPEED / horizontal;
-      body.velocity.x *= clamp;
-      body.velocity.z *= clamp;
-    }
-
-    // Fixed 1/60s physics timestep, at most 3 substeps per frame.
-    this.world.step(1 / 60, dt, 3);
-
-    this.speed = Math.hypot(body.velocity.x, body.velocity.z);
-    this._updateGroundContact();
-
-    // Safety net: if the capsule ever escapes the world, put it back.
-    if (!Number.isFinite(body.position.y) || body.position.y < -25) {
-      this.respawn();
-    }
-
-    /* --------------------------- Sync visual mesh --------------------------- */
-    this.mesh.position.set(body.position.x, body.position.y - CENTER_HEIGHT, body.position.z);
-
-    // Face the direction of travel, turning smoothly.
-    if (moving) {
-      const desiredYaw = Math.atan2(-this._moveDirection.x, -this._moveDirection.z);
-      const delta = shortestAngle(this.mesh.rotation.y, desiredYaw);
-      this.mesh.rotation.y += delta * Math.min(1, 12 * dt);
-    }
-
-    // Small lean while airborne so jumps read visually.
-    this.mesh.rotation.x = this.groundContact ? 0 : THREE.MathUtils.clamp(body.velocity.y * 0.01, -0.1, 0.1);
-  }
-
-  _updateMobileContext() {
-    if (!this._mobile || !this._mobile.isActive()) return;
-
-    // Default context unless something is nearby
-    let context = 'default';
-
-    // We will do real proximity checks in a later sprint when NPCs and
-    // vehicles exist. For now: detect if player is "driving" by checking
-    // if a vehicle body is active.
-    if (this._inVehicle) {
-      context = 'driving';
-    }
-
-    // Only call setContext if context changed (avoids triggering the fade
-    // animation every frame).
-    if (context !== this._lastContext) {
-      this._lastContext = context;
-      this._mobile.setContext(context);
-    }
-  }
-
-  /**
-   * Ground check from the physics solver's own contact list.
-   *
-   * (A downward raycast from the capsule centre does NOT work here: the first
-   * thing it hits is the player's own bottom cap, 0.1m below the centre. Contact
-   * normals are both cheaper and exactly right, and they give us the surface
-   * angle so slopes can be handled in a later sprint.)
-   */
-  _updateGroundContact() {
-    const contacts = this.world.contacts;
-    let grounded = false;
-
-    for (let i = 0; i < contacts.length; i += 1) {
-      const contact = contacts[i];
-      const playerIsBi = contact.bi === this.body;
-      if (!playerIsBi && contact.bj !== this.body) continue;
-
-      // `contact.ni` points from bi towards bj, so flip it when the player is
-      // bj: `away` then always points from the player out towards the other
-      // body. Standing on the ground makes it point straight down.
-      const away = playerIsBi ? contact.ni : this._tmpNormal.copy(contact.ni).negate();
-      if (away.y < -0.5) {
-        grounded = true;
-        this.groundNormal.set(-away.x, -away.y, -away.z); // surface normal
-        break;
+    this.body.addEventListener('collide', (e) => {
+      const normal = new CANNON.Vec3();
+      if (e.contact.bi.id === this.body.id) {
+        e.contact.ni.negate(normal);
+      } else {
+        normal.copy(e.contact.ni);
       }
-    }
-
-    this.groundContact = grounded;
-    if (!grounded) this.groundNormal.set(0, 1, 0);
-  }
-
-  _updateCamera(dt) {
-    // Move / rotate the rig with the player (rig origin = the player's feet).
-    this.rig.position.set(this.body.position.x, this.body.position.y - CENTER_HEIGHT, this.body.position.z);
-    this.rig.rotation.y = this.yaw;
-    this.rig.updateMatrixWorld(true);
-
-    // Third-person framing: behind (+Z on the rig) and above the pivot.
-    this._desiredCamera.set(
-      0,
-      this.cameraDistance * Math.sin(-this.pitch),
-      this.cameraDistance * Math.cos(this.pitch),
-    );
-    this.pivot.localToWorld(this._desiredCamera);
-
-    // Never let the ground clip into view (flat world today, cheap safety net).
-    if (this._desiredCamera.y < 0.8) this._desiredCamera.y = 0.8;
-
-    // Aim slightly above the capsule centre so the player sits nicely in frame.
-    this._lookAt.set(this.body.position.x, this.body.position.y + 0.15, this.body.position.z);
-
-    if (this._firstFrame) {
-      this._smoothedCamera.copy(this._desiredCamera);
-      this._smoothedLookAt.copy(this._lookAt);
-      this._firstFrame = false;
-    } else {
-      const follow = 1 - Math.exp(-10 * dt);
-      this._smoothedCamera.lerp(this._desiredCamera, follow);
-      this._smoothedLookAt.lerp(this._lookAt, follow);
-    }
-
-    const camera = this.renderer.camera;
-    camera.position.copy(this._smoothedCamera);
-    camera.lookAt(this._smoothedLookAt);
-  }
-
-  /* ------------------------------------------------------------------------ */
-  /* Humanoid visual                                                           */
-  /* ------------------------------------------------------------------------ */
-
-  _buildHumanoidMesh() {
-    const group = new THREE.Group();
-
-    // ── Skin and clothing colors ──
-    // MeshStandardMaterial (not Lambert) because it supports `emissive`: the
-    // world runs a full day/night cycle and the sun light fades to 0, so a
-    // purely lit material would make the player unreadable after sunset. The
-    // small emissive terms below are the same trick the old capsule used.
-    const skinMat = new THREE.MeshStandardMaterial({
-      color:             '#8D5524', // Nigerian skin tone
-      roughness:         0.8,
-      metalness:         0.0,
-      emissive:          '#1a0d00',
-      emissiveIntensity: 0.4,
-    });
-    const shirtMat = new THREE.MeshStandardMaterial({
-      color:             '#FFD700', // Danfo yellow shirt
-      roughness:         0.7,
-      metalness:         0.0,
-      emissive:          '#2a1f00',
-      emissiveIntensity: 0.35,
-    });
-    const trouserMat = new THREE.MeshStandardMaterial({
-      color:             '#1a1a2e', // Dark trousers
-      roughness:         0.9,
-      metalness:         0.0,
-      emissive:          '#05050f',
-      emissiveIntensity: 0.3,
-    });
-    const shoeMat = new THREE.MeshStandardMaterial({
-      color:             '#2C1810', // Dark shoes
-      roughness:         0.9,
-      metalness:         0.0,
-      emissive:          '#0a0502',
-      emissiveIntensity: 0.3,
-    });
-
-    // ── Head ──
-    const headGeo = new THREE.SphereGeometry(
-      0.18, 12, 10
-    );
-    const head = new THREE.Mesh(headGeo, skinMat);
-    head.position.y = 1.65;
-    head.castShadow = true;
-    group.add(head);
-
-    // ── Neck ──
-    const neckGeo = new THREE.CylinderGeometry(
-      0.07, 0.08, 0.12, 8
-    );
-    const neck = new THREE.Mesh(neckGeo, skinMat);
-    neck.position.y = 1.49;
-    group.add(neck);
-
-    // ── Torso ──
-    const torsoGeo = new THREE.BoxGeometry(
-      0.38, 0.5, 0.22
-    );
-    const torso = new THREE.Mesh(torsoGeo, shirtMat);
-    torso.position.y = 1.18;
-    torso.castShadow = true;
-    group.add(torso);
-
-    // ── Hips ──
-    const hipGeo = new THREE.BoxGeometry(
-      0.34, 0.18, 0.20
-    );
-    const hip = new THREE.Mesh(hipGeo, trouserMat);
-    hip.position.y = 0.90;
-    group.add(hip);
-
-    // ── Left Arm ──
-    const upperArmGeo = new THREE.CylinderGeometry(
-      0.06, 0.055, 0.28, 8
-    );
-    const lUpperArm = new THREE.Mesh(
-      upperArmGeo, shirtMat
-    );
-    lUpperArm.position.set(-0.25, 1.15, 0);
-    lUpperArm.rotation.z = 0.25;
-    group.add(lUpperArm);
-
-    const forearmGeo = new THREE.CylinderGeometry(
-      0.05, 0.045, 0.26, 8
-    );
-    const lForearm = new THREE.Mesh(
-      forearmGeo, skinMat
-    );
-    lForearm.position.set(-0.31, 0.88, 0);
-    lForearm.rotation.z = 0.15;
-    group.add(lForearm);
-
-    // ── Right Arm ──
-    const rUpperArm = new THREE.Mesh(
-      upperArmGeo, shirtMat
-    );
-    rUpperArm.position.set(0.25, 1.15, 0);
-    rUpperArm.rotation.z = -0.25;
-    group.add(rUpperArm);
-
-    const rForearm = new THREE.Mesh(
-      forearmGeo, skinMat
-    );
-    rForearm.position.set(0.31, 0.88, 0);
-    rForearm.rotation.z = -0.15;
-    group.add(rForearm);
-
-    // ── Left Leg ──
-    const thighGeo = new THREE.CylinderGeometry(
-      0.08, 0.07, 0.32, 8
-    );
-    const lThigh = new THREE.Mesh(
-      thighGeo, trouserMat
-    );
-    lThigh.position.set(-0.10, 0.65, 0);
-    group.add(lThigh);
-
-    const shinGeo = new THREE.CylinderGeometry(
-      0.06, 0.05, 0.30, 8
-    );
-    const lShin = new THREE.Mesh(
-      shinGeo, trouserMat
-    );
-    lShin.position.set(-0.10, 0.34, 0);
-    group.add(lShin);
-
-    // Left shoe
-    const shoeGeo = new THREE.BoxGeometry(
-      0.1, 0.07, 0.18
-    );
-    const lShoe = new THREE.Mesh(shoeGeo, shoeMat);
-    lShoe.position.set(-0.10, 0.185, 0.03);
-    group.add(lShoe);
-
-    // ── Right Leg ──
-    const rThigh = new THREE.Mesh(
-      thighGeo, trouserMat
-    );
-    rThigh.position.set(0.10, 0.65, 0);
-    group.add(rThigh);
-
-    const rShin = new THREE.Mesh(
-      shinGeo, trouserMat
-    );
-    rShin.position.set(0.10, 0.34, 0);
-    group.add(rShin);
-
-    // Right shoe
-    const rShoe = new THREE.Mesh(shoeGeo, shoeMat);
-    rShoe.position.set(0.10, 0.185, 0.03);
-    group.add(rShoe);
-
-    // ── Store references for walk animation ──
-    group.userData.lUpperArm = lUpperArm;
-    group.userData.rUpperArm = rUpperArm;
-    group.userData.lThigh    = lThigh;
-    group.userData.rThigh    = rThigh;
-    group.userData.lShin     = lShin;
-    group.userData.rShin     = rShin;
-
-    // Scale group so figure height matches
-    // the 2.0m physics capsule exactly.
-    // Current measured height: 1.83m (top of head)
-    // with feet at 0.15m — net figure = 1.68m.
-    // We need 2.0m total, feet at y=0.
-    const currentHeight = 1.68;
-    const targetHeight  = 2.0;
-    const scaleFactor   = targetHeight / currentHeight;
-
-    // Step 1: shift the figure down so the feet touch y=0.
-    // Step 2: scale up to fill the 2.0m capsule.
-    //
-    // Both live on an INNER group, not on `group` itself: _updateMovement()
-    // rewrites this.mesh.position every frame (and the constructor copies the
-    // rig position into it), so an offset stored on the outer group would be
-    // clobbered before the first render and the feet would float again.
-    // The offset is -0.15 * scaleFactor because the shift is applied after the
-    // scale, which lifts the feet by the same factor.
-    const figure = new THREE.Group();
-    while (group.children.length > 0) {
-      figure.add(group.children[0]);
-    }
-    figure.position.y = -0.15 * scaleFactor;
-    figure.scale.setScalar(scaleFactor);
-    group.add(figure);
-
-    // Enable shadows on every mesh in the group
-    group.traverse(child => {
-      if (child.isMesh) {
-        child.castShadow    = true;
-        child.receiveShadow = false;
+      if (normal.y > 0.45) {
+        this.isGrounded = true;
       }
     });
-
-    return group;
   }
 
-  /**
-   * Swing the limbs while the player moves, relax to a neutral pose when idle.
-   * Reads the horizontal speed straight off the CANNON body (`this.body` -
-   * note: not `_body`), so keyboard and touch input animate identically.
-   */
-  _animateWalk() {
-    if (!this.mesh) return;
-    const ud = this.mesh.userData;
-    if (!ud.lThigh) return;
+  _buildTempFallback() {
+    const g = new THREE.Group();
+    const body = new THREE.Mesh(
+      new THREE.CapsuleGeometry(0.28, 1.15, 6, 12),
+      this._charMats.shirt
+    );
+    body.position.y = 0.88;
+    body.castShadow = true;
+    g.add(body);
+    this._fallbackMesh = g;
+    this._rigContainer.add(g);
+  }
 
-    // Check if player is moving
-    const vel = this.body
-      ? this.body.velocity
-      : null;
-    const speed = vel
-      ? Math.sqrt(
-          vel.x * vel.x + vel.z * vel.z
-        )
-      : 0;
+  /* ------------------------------------------------------------------------ */
+  /* Load Real Rigged Quaternius Humanoid + Partition Clothing Groups         */
+  /* ------------------------------------------------------------------------ */
 
-    if (speed > 0.5) {
-      // Walking animation — swing limbs
-      const t   = performance.now() * 0.006;
-      const sw  = Math.sin(t) * 0.4;
-      const sw2 = Math.sin(t + Math.PI) * 0.4;
+  async _loadRiggedCharacter() {
+    try {
+      const { scene: model, animations: clips } = await assets.loadRiggedHuman();
 
-      if (ud.lThigh) ud.lThigh.rotation.x =  sw;
-      if (ud.rThigh) ud.rThigh.rotation.x =  sw2;
-      if (ud.lShin)  ud.lShin.rotation.x  =
-        Math.max(0, -sw) * 0.5;
-      if (ud.rShin)  ud.rShin.rotation.x  =
-        Math.max(0, -sw2) * 0.5;
-      if (ud.lUpperArm) ud.lUpperArm.rotation.x = sw2 * 0.6;
-      if (ud.rUpperArm) ud.rUpperArm.rotation.x = sw  * 0.6;
-    } else {
-      // Idle — reset to neutral pose
-      ['lThigh','rThigh','lShin','rShin',
-       'lUpperArm','rUpperArm'].forEach(k => {
-        if (ud[k]) ud[k].rotation.x = 0;
+      if (this._fallbackMesh) {
+        this._rigContainer.remove(this._fallbackMesh);
+        this._fallbackMesh = null;
+      }
+
+      // Normalize height to 1.78m standing adult, feet flush at y = 0
+      model.updateMatrixWorld(true);
+      const box = new THREE.Box3().setFromObject(model);
+      const size = new THREE.Vector3();
+      box.getSize(size);
+      if (size.y > 0.1) {
+        const s = 1.78 / size.y;
+        model.scale.setScalar(s);
+        model.updateMatrixWorld(true);
+        const scaledBox = new THREE.Box3().setFromObject(model);
+        model.position.y -= scaledBox.min.y;
+      }
+
+      model.traverse((obj) => {
+        if (obj.isBone) {
+          if (obj.name === 'Head') this._headBone = obj;
+          if (obj.name === 'neck_01') this._neckBone = obj;
+        }
+        if (!obj.isSkinnedMesh) return;
+        obj.castShadow = true;
+        obj.receiveShadow = true;
+        obj.frustumCulled = false;
+
+        if (obj.name === 'Eyebrows') {
+          obj.material = this._charMats.hair;
+        } else if (obj.name === 'Eyes') {
+          const origMap = obj.material?.map || null;
+          obj.material = new THREE.MeshStandardMaterial({
+            map: origMap,
+            roughness: 0.25,
+            metalness: 0.05,
+          });
+        } else {
+          this._partitionBodyMesh(obj);
+        }
       });
+
+      this._rigContainer.add(model);
+
+      if (this._headBone) {
+        this._headDecorGroup = new THREE.Group();
+        this._headBone.add(this._headDecorGroup);
+      }
+      if (this._neckBone) {
+        this._neckDecorGroup = new THREE.Group();
+        this._neckBone.add(this._neckDecorGroup);
+      }
+
+      this._mixer = new THREE.AnimationMixer(model);
+      for (const rawClip of clips) {
+        const clip = rawClip.clone();
+        clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
+        this._actions[clip.name] = this._mixer.clipAction(clip);
+      }
+
+      this._rigLoaded = true;
+      this.applyAppearance(this._appearance);
+      this._playAnim('Idle_Loop', 0.0);
+    } catch (err) {
+      console.warn('Failed to load rigged character GLB:', err);
+    }
+  }
+
+  _partitionBodyMesh(skinnedMesh) {
+    const geom = skinnedMesh.geometry.clone();
+    const index = geom.getIndex();
+    const skinIdx = geom.getAttribute('skinIndex');
+    const skinWgt = geom.getAttribute('skinWeight');
+    const bones = skinnedMesh.skeleton?.bones || [];
+
+    if (!index || !skinIdx || !skinWgt || bones.length === 0) {
+      skinnedMesh.material = this._charMats.skin;
+      return;
+    }
+
+    const boneToGroup = bones.map((b) => {
+      const n = (b.name || '').toLowerCase();
+      if (n.includes('foot') || n.includes('ball')) return 3; // shoes
+      if (n.includes('pelvis') || n.includes('thigh') || n.includes('calf')) return 2; // trousers
+      if (n.includes('spine') || n.includes('clavicle') || n.includes('upperarm')) return 1; // shirt
+      return 0; // head, neck, lowerarm, hand, fingers -> skin
+    });
+
+    const buckets = [[], [], [], []];
+    const arr = index.array;
+
+    for (let i = 0; i < arr.length; i += 3) {
+      const score = [0, 0, 0, 0];
+      for (let k = 0; k < 3; k++) {
+        const v = arr[i + k];
+        for (let w = 0; w < 4; w++) {
+          const wt = skinWgt.getComponent(v, w);
+          if (wt > 0) {
+            const bi = skinIdx.getComponent(v, w);
+            const g = boneToGroup[bi] ?? 0;
+            score[g] += wt;
+          }
+        }
+      }
+      let best = 0;
+      for (let g = 1; g < 4; g++) {
+        if (score[g] > score[best]) best = g;
+      }
+      buckets[best].push(arr[i], arr[i + 1], arr[i + 2]);
+    }
+
+    const newIndices = new Uint32Array(arr.length);
+    geom.clearGroups();
+    let offset = 0;
+    for (let g = 0; g < 4; g++) {
+      const b = buckets[g];
+      newIndices.set(b, offset);
+      if (b.length > 0) {
+        geom.addGroup(offset, b.length, g);
+        offset += b.length;
+      }
+    }
+    geom.setIndex(new THREE.BufferAttribute(newIndices, 1));
+
+    skinnedMesh.geometry = geom;
+    skinnedMesh.material = [
+      this._charMats.skin,
+      this._charMats.shirt,
+      this._charMats.trousers,
+      this._charMats.shoes,
+    ];
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Apply CharacterCreator Customization                                     */
+  /* ------------------------------------------------------------------------ */
+
+  applyAppearance(config = {}) {
+    if (!config) return;
+
+    const rawSkin = config.skinTone;
+    const skinHex = typeof rawSkin === 'string'
+      ? rawSkin
+      : (rawSkin?.color || rawSkin?.hex || this._appearance.skinTone);
+
+    const originLook = config.origin?.autoLook || {};
+    this._appearance = {
+      skinTone: skinHex,
+      hairStyle: config.hairStyle || originLook.hair || this._appearance.hairStyle,
+      hairColor: config.hairColor || originLook.hairColor || this._appearance.hairColor,
+      beard: config.beard || originLook.beard || this._appearance.beard,
+      clothes: config.clothes || originLook.clothes || this._appearance.clothes,
+      shoes: config.shoes || originLook.shoes || this._appearance.shoes,
+      accessory: config.accessory || originLook.accessory || this._appearance.accessory,
+    };
+
+    this._charMats.skin.color.set(this._appearance.skinTone);
+    this._charMats.hair.color.set(this._appearance.hairColor);
+
+    const clothStyle = this._appearance.clothes;
+    let outfitKey = 'streetwear';
+    let shirtBase = '#0b6623';
+    let shirtAccent = '#FFD700';
+    let trouserHex = '#1f2b3a';
+
+    switch (clothStyle) {
+      case 'ankara':
+        outfitKey = 'ankara'; shirtBase = '#006837'; shirtAccent = '#FFD700'; trouserHex = '#1b2631';
+        break;
+      case 'agbada':
+        outfitKey = 'agbada'; shirtBase = '#f4efe6'; shirtAccent = '#d4af37'; trouserHex = '#e8e0d2';
+        break;
+      case 'suit':
+      case 'smart-casual':
+        outfitKey = 'suit'; shirtBase = '#1c2536'; shirtAccent = '#8b1e24'; trouserHex = '#19202e';
+        break;
+      case 'designer':
+        outfitKey = 'streetwear'; shirtBase = '#151518'; shirtAccent = '#d4af37'; trouserHex = '#202226';
+        break;
+      case 'foreign-brand':
+        outfitKey = 'streetwear'; shirtBase = '#1d4e89'; shirtAccent = '#e63946'; trouserHex = '#2b3d54';
+        break;
+      case 'simple':
+        outfitKey = 'streetwear'; shirtBase = '#4b6b53'; shirtAccent = '#d6c7a1'; trouserHex = '#2f2d2a';
+        break;
+      default:
+        outfitKey = 'streetwear'; shirtBase = '#0b6623'; shirtAccent = '#FFD700'; trouserHex = '#1f2b3a';
+        break;
+    }
+
+    const shirtTex = assets.getClothTexture(outfitKey, shirtBase, shirtAccent);
+    this._charMats.shirt.map = shirtTex;
+    this._charMats.shirt.color.set('#ffffff');
+    this._charMats.shirt.needsUpdate = true;
+
+    this._charMats.trousers.color.set(trouserHex);
+
+    const shoeColors = {
+      loafers: '#4e2e16',
+      'dress-shoes': '#141414',
+      trainers: '#e8e8e8',
+      sneakers: '#d9d9d9',
+      slippers: '#2a4d69',
+      sandals: '#5c3c1e',
+    };
+    this._charMats.shoes.color.set(shoeColors[this._appearance.shoes] || '#1e1e1e');
+
+    this._rebuildHeadDecor();
+  }
+
+  _rebuildHeadDecor() {
+    if (!this._headDecorGroup) return;
+    while (this._headDecorGroup.children.length > 0) {
+      this._headDecorGroup.remove(this._headDecorGroup.children[0]);
+    }
+    if (this._neckDecorGroup) {
+      while (this._neckDecorGroup.children.length > 0) {
+        this._neckDecorGroup.remove(this._neckDecorGroup.children[0]);
+      }
+    }
+
+    const hairMat = this._charMats.hair;
+    const style = this._appearance.hairStyle;
+
+    if (style === 'afro') {
+      const afro = new THREE.Mesh(new THREE.DodecahedronGeometry(0.145, 2), hairMat);
+      afro.position.set(0, 0.145, -0.015);
+      afro.scale.set(1.06, 0.96, 1.05);
+      afro.castShadow = true;
+      this._headDecorGroup.add(afro);
+    } else if (style === 'dreadlocks' || style === 'braids') {
+      const cap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 12, 10, 0, Math.PI * 2, 0, Math.PI * 0.58), hairMat);
+      cap.position.set(0, 0.12, -0.008);
+      this._headDecorGroup.add(cap);
+
+      const count = style === 'dreadlocks' ? 14 : 18;
+      const rad = style === 'dreadlocks' ? 0.017 : 0.011;
+      const len = style === 'dreadlocks' ? 0.19 : 0.23;
+      const strandGeo = new THREE.CylinderGeometry(rad * 0.85, rad, len, 6);
+      for (let i = 0; i < count; i++) {
+        const a = Math.PI * 0.25 + (i / (count - 1)) * Math.PI * 1.5;
+        const strand = new THREE.Mesh(strandGeo, hairMat);
+        strand.position.set(Math.sin(a) * 0.105, 0.055, -Math.cos(a) * 0.105);
+        strand.rotation.z = -Math.sin(a) * 0.14;
+        strand.rotation.x = Math.cos(a) * 0.16;
+        this._headDecorGroup.add(strand);
+      }
+    } else if (style === 'low-cut' || style === 'fade' || style === 'waves') {
+      const cap = new THREE.Mesh(
+        new THREE.SphereGeometry(0.108, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.52),
+        hairMat
+      );
+      cap.position.set(0, 0.125, -0.006);
+      cap.scale.set(1.02, style === 'fade' ? 1.12 : 0.98, 1.04);
+      this._headDecorGroup.add(cap);
+    }
+
+    if (this._appearance.beard === 'goatee') {
+      const goatee = new THREE.Mesh(new THREE.BoxGeometry(0.052, 0.036, 0.03), hairMat);
+      goatee.position.set(0, 0.025, 0.088);
+      this._headDecorGroup.add(goatee);
+    } else if (this._appearance.beard === 'full-beard') {
+      const beard = new THREE.Mesh(
+        new THREE.SphereGeometry(0.088, 10, 8, 0, Math.PI * 2, Math.PI * 0.52, Math.PI * 0.48),
+        hairMat
+      );
+      beard.position.set(0, 0.055, 0.025);
+      beard.scale.set(1.0, 0.95, 1.05);
+      this._headDecorGroup.add(beard);
+    }
+
+    const acc = this._appearance.accessory;
+    if (acc === 'durag') {
+      const duragMat = new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.45, metalness: 0.15 });
+      const wrap = new THREE.Mesh(new THREE.SphereGeometry(0.114, 14, 10, 0, Math.PI * 2, 0, Math.PI * 0.56), duragMat);
+      wrap.position.set(0, 0.122, -0.005);
+      this._headDecorGroup.add(wrap);
+      const tail = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.16, 0.015), duragMat);
+      tail.position.set(0, 0.05, -0.115);
+      tail.rotation.x = 0.22;
+      this._headDecorGroup.add(tail);
+    } else if (this._appearance.clothes === 'agbada') {
+      const filaMat = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.65, metalness: 0.2 });
+      const fila = new THREE.Mesh(new THREE.CylinderGeometry(0.095, 0.106, 0.09, 14), filaMat);
+      fila.position.set(0.01, 0.185, -0.008);
+      fila.rotation.z = -0.22;
+      this._headDecorGroup.add(fila);
+    } else if (acc === 'gold-chain' && this._neckDecorGroup) {
+      const goldMat = new THREE.MeshStandardMaterial({ color: '#FFD700', roughness: 0.22, metalness: 0.92 });
+      const chain = new THREE.Mesh(new THREE.TorusGeometry(0.078, 0.008, 8, 20), goldMat);
+      chain.rotation.x = Math.PI / 2 + 0.3;
+      chain.position.set(0, 0.02, 0.015);
+      this._neckDecorGroup.add(chain);
     }
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Public helpers                                                            */
+  /* Animation Crossfader                                                     */
   /* ------------------------------------------------------------------------ */
 
-  respawn(x = 0, z = 0) {
+  _playAnim(name, fadeDuration = 0.18) {
+    if (!this._mixer || this._activeAnim === name) return;
+    const next = this._actions[name];
+    if (!next) return;
+
+    const prev = this._activeAnim ? this._actions[this._activeAnim] : null;
+    next.reset().setEffectiveTimeScale(1).setEffectiveWeight(1).play();
+    if (prev && prev !== next) {
+      next.crossFadeFrom(prev, fadeDuration, true);
+    }
+    this._activeAnim = name;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Per-Frame Update (Input -> Physics -> Skeletal Anim -> GTA Camera)       */
+  /* ------------------------------------------------------------------------ */
+
+  update(dt) {
+    const safeDt = Math.min(dt, 0.05);
+
+    // 1. Camera look & zoom from InputManager + MobileControls
+    if (this.input) {
+      const look = this.input.consumeLookDelta();
+      this.cameraYaw   += look.yaw;
+      this.cameraPitch  = Math.max(-0.32, Math.min(0.85, this.cameraPitch - look.pitch));
+
+      const keyTurn = this.input.getLookAxis();
+      if (keyTurn !== 0) {
+        this.cameraYaw -= keyTurn * 2.1 * safeDt;
+      }
+
+      const wheel = this.input.consumeWheel();
+      if (wheel !== 0) {
+        this.cameraDist = Math.max(2.6, Math.min(9.5, this.cameraDist + wheel * 0.004));
+      }
+
+      if (this.input.wasPressed('KeyV')) {
+        this.cameraModeIdx = (this.cameraModeIdx + 1) % CAMERA_MODES.length;
+        const m = CAMERA_MODES[this.cameraModeIdx];
+        this.cameraDist     = m.dist;
+        this.cameraHeight   = m.height;
+        this.cameraShoulder = m.shoulder;
+      }
+    }
+
+    let inputX = 0;
+    let inputZ = 0;
+    let wantsSprint = false;
+    let wantsJump = false;
+
+    if (this.input) {
+      const mv = this.input.getMoveVector();
+      inputX = mv.x;
+      inputZ = mv.z;
+      wantsSprint = this.input.sprinting;
+      wantsJump = this.input.wantsJump;
+    }
+
+    if (this.mobileControls?.isActive()) {
+      const mob = this.mobileControls.getMobileInput();
+      if (Math.abs(mob.moveX) > 0.05 || Math.abs(mob.moveY) > 0.05) {
+        inputX = mob.moveX;
+        inputZ = mob.moveY;
+      }
+      if (mob.lookDeltaX || mob.lookDeltaY) {
+        this.cameraYaw  -= mob.lookDeltaX * 0.006;
+        this.cameraPitch = Math.max(-0.32, Math.min(0.85, this.cameraPitch + mob.lookDeltaY * 0.005));
+      }
+      if (mob.sprint) wantsSprint = true;
+      if (mob.jump)   wantsJump = true;
+    }
+
+    // 2. Horizontal movement relative to GTA camera basis
+    const inputMag = Math.min(1, Math.hypot(inputX, inputZ));
+    this.isMoving = inputMag > 0.08;
+    this.isSprinting = this.isMoving && wantsSprint;
+    const speed = this.isSprinting ? this.sprintSpeed : this.walkSpeed;
+
+    const forward = new THREE.Vector3(-Math.sin(this.cameraYaw), 0, -Math.cos(this.cameraYaw));
+    const right   = new THREE.Vector3(Math.cos(this.cameraYaw), 0, -Math.sin(this.cameraYaw));
+
+    if (this.isMoving) {
+      const moveDir = new THREE.Vector3()
+        .addScaledVector(right, inputX)
+        .addScaledVector(forward, -inputZ);
+      if (moveDir.lengthSq() > 0.0001) moveDir.normalize();
+
+      this.body.velocity.x = moveDir.x * speed * inputMag;
+      this.body.velocity.z = moveDir.z * speed * inputMag;
+
+      const targetAngle = Math.atan2(moveDir.x, moveDir.z);
+      let diff = targetAngle - this._rigContainer.rotation.y;
+      while (diff > Math.PI) diff -= Math.PI * 2;
+      while (diff < -Math.PI) diff += Math.PI * 2;
+      this._rigContainer.rotation.y += diff * Math.min(1, safeDt * 12);
+    } else {
+      const damp = Math.max(0, 1 - safeDt * 14);
+      this.body.velocity.x *= damp;
+      this.body.velocity.z *= damp;
+    }
+
+    if (wantsJump && this.isGrounded) {
+      this.body.velocity.y = this.jumpForce;
+      this.isGrounded = false;
+      this._playAnim('Jump_Start', 0.08);
+    }
+
+    // 3. Step CANNON-ES physics world
+    this.world.step(1 / 60, safeDt, 3);
+
+    if (this.body.position.y < 0.88) {
+      this.body.position.y = 0.90;
+      if (this.body.velocity.y < 0) this.body.velocity.y = 0;
+      this.isGrounded = true;
+    }
+
+    // Sync mesh & public position vector (feet sit at body.y - 0.90)
+    const footY = this.body.position.y - 0.90;
+    this.position.set(this.body.position.x, footY, this.body.position.z);
+    this.mesh.position.copy(this.position);
+
+    // 4. Drive skeletal AnimationMixer
+    if (this._rigLoaded && this._mixer) {
+      const horizSpeed = Math.hypot(this.body.velocity.x, this.body.velocity.z);
+      if (!this.isGrounded && Math.abs(this.body.velocity.y) > 1.2) {
+        this._playAnim('Jump_Loop', 0.14);
+      } else if (horizSpeed > 6.8) {
+        this._playAnim('Sprint_Loop', 0.15);
+      } else if (horizSpeed > 3.2) {
+        this._playAnim('Jog_Fwd_Loop', 0.16);
+      } else if (horizSpeed > 0.35) {
+        this._playAnim('Walk_Loop', 0.16);
+      } else {
+        this._playAnim('Idle_Loop', 0.22);
+      }
+      this._mixer.update(safeDt);
+    }
+
+    // 5. Smooth GTA V Over-the-Shoulder Third-Person Camera
+    const pPos = this.position;
+    const shoulderRight = new THREE.Vector3(
+      Math.cos(this.cameraYaw) * this.cameraShoulder,
+      0,
+      -Math.sin(this.cameraYaw) * this.cameraShoulder
+    );
+
+    const desiredLookAt = new THREE.Vector3(
+      pPos.x + shoulderRight.x,
+      pPos.y + 1.48,
+      pPos.z + shoulderRight.z
+    );
+
+    const horizDist = Math.cos(this.cameraPitch) * this.cameraDist;
+    const vertDist  = Math.sin(this.cameraPitch) * this.cameraDist;
+    const desiredCamPos = new THREE.Vector3(
+      desiredLookAt.x + Math.sin(this.cameraYaw) * horizDist,
+      Math.max(0.65, pPos.y + this.cameraHeight + vertDist),
+      desiredLookAt.z + Math.cos(this.cameraYaw) * horizDist
+    );
+
+    if (!this._camInit) {
+      this._smoothCamPos.copy(desiredCamPos);
+      this._smoothLookAt.copy(desiredLookAt);
+      this._camInit = true;
+    } else {
+      const lerpAmt = 1 - Math.exp(-safeDt * 12);
+      this._smoothCamPos.lerp(desiredCamPos, lerpAmt);
+      this._smoothLookAt.lerp(desiredLookAt, lerpAmt);
+    }
+
+    this.camera.position.copy(this._smoothCamPos);
+    this.camera.lookAt(this._smoothLookAt);
+  }
+
+  getPosition() {
+    return this.position.clone();
+  }
+
+  setPosition(x, y, z) {
+    this.body.position.set(x, y + 0.90, z);
     this.body.velocity.set(0, 0, 0);
-    this.body.angularVelocity.set(0, 0, 0);
-    this.body.force.set(0, 0, 0);
-    this.body.position.set(x, CENTER_HEIGHT + 0.05, z);
-    this._firstFrame = true;
+    this.position.set(x, y, z);
+    this.mesh.position.copy(this.position);
+    this._camInit = false;
   }
 
-  /**
-   * Marks the player as driving / on foot. This is what drives the mobile
-   * button context ('driving' vs 'default'); the future VehicleSystem is
-   * expected to call it on enter/exit. Reachable from the console too:
-   *   Naija.player.setInVehicle(true)
-   * No-op for the context until a context actually exists (i.e. no
-   * behaviour change on desktop).
-   */
-  setInVehicle(flag) {
-    this._inVehicle = Boolean(flag);
+  respawn(x = -25, z = 25) {
+    this.setPosition(x, 0.3, z);
   }
 
-  get inVehicle() {
-    return this._inVehicle;
-  }
-
-  get position() {
-    return this.body.position;
-  }
-
-  get isGrounded() {
-    return this.groundContact;
-  }
-
-  get height() {
-    return PLAYER_HEIGHT;
-  }
-
-  /** Rough horizontal speed in m/s (used by the HUD in later sprints). */
-  get horizontalSpeed() {
-    return this.speed;
+  dispose() {
+    this.world.removeBody(this.body);
+    this.scene.remove(this.mesh);
   }
 }
 
-/* -------------------------------------------------------------------------- */
-/* Helpers                                                                     */
-/* -------------------------------------------------------------------------- */
-
-/**
- * Y-up capsule (cylinder + two hemispheres) with its origin at the FEET, i.e.
- * the geometry spans y = 0 .. 2 * radius + cylinderHeight. Matches the two
- * sphere shapes used by the physics body exactly.
- */
-function createCapsuleGeometry(radius, cylinderHeight, radialSegments = 20, capSegments = 6) {
-  const capTop = radius + cylinderHeight; // centre of the top hemisphere
-  const totalHeight = cylinderHeight + radius * 2;
-  const positions = [];
-  const normals = [];
-  const uvs = [];
-  const indices = [];
-  const ringStride = radialSegments + 1;
-
-  const addVertex = (x, y, z, nx, ny, nz, u, v) => {
-    positions.push(x, y, z);
-    normals.push(nx, ny, nz);
-    uvs.push(u, v);
-  };
-
-  // --- cylinder wall (between the two cap centres) ---
-  for (const y of [radius, capTop]) {
-    for (let i = 0; i <= radialSegments; i += 1) {
-      const u = i / radialSegments;
-      const theta = u * Math.PI * 2;
-      const nx = Math.sin(theta);
-      const nz = Math.cos(theta);
-      addVertex(nx * radius, y, nz * radius, nx, 0, nz, u, y / totalHeight);
-    }
-  }
-  for (let i = 0; i < radialSegments; i += 1) {
-    const a = i;
-    const b = i + 1;
-    const c = ringStride + i;
-    const d = ringStride + i + 1;
-    indices.push(a, b, c, b, d, c); // counter-clockwise seen from outside
-  }
-
-  // --- top hemisphere (capTop -> capTop + radius) ---
-  const topStart = positions.length / 3;
-  for (let lat = 0; lat <= capSegments; lat += 1) {
-    const phi = (lat / capSegments) * (Math.PI / 2);
-    const y = capTop + Math.sin(phi) * radius;
-    const r = Math.cos(phi);
-    for (let i = 0; i <= radialSegments; i += 1) {
-      const theta = (i / radialSegments) * Math.PI * 2;
-      addVertex(Math.sin(theta) * r * radius, y, Math.cos(theta) * r * radius, Math.sin(theta) * r, Math.sin(phi), Math.cos(theta) * r, i / radialSegments, y / totalHeight);
-    }
-  }
-  for (let lat = 0; lat < capSegments; lat += 1) {
-    for (let i = 0; i < radialSegments; i += 1) {
-      const a = topStart + lat * ringStride + i;
-      indices.push(a, a + 1, a + ringStride, a + 1, a + ringStride + 1, a + ringStride);
-    }
-  }
-
-  // --- bottom hemisphere (radius -> 0), wound the other way ---
-  const bottomStart = positions.length / 3;
-  for (let lat = 0; lat <= capSegments; lat += 1) {
-    const phi = (lat / capSegments) * (Math.PI / 2);
-    const y = radius - Math.sin(phi) * radius;
-    const r = Math.cos(phi);
-    for (let i = 0; i <= radialSegments; i += 1) {
-      const theta = (i / radialSegments) * Math.PI * 2;
-      addVertex(Math.sin(theta) * r * radius, y, Math.cos(theta) * r * radius, Math.sin(theta) * r, -Math.sin(phi), Math.cos(theta) * r, i / radialSegments, y / totalHeight);
-    }
-  }
-  for (let lat = 0; lat < capSegments; lat += 1) {
-    for (let i = 0; i < radialSegments; i += 1) {
-      const a = bottomStart + lat * ringStride + i;
-      // This hemisphere's rings run downwards, so the winding is mirrored.
-      indices.push(a, a + ringStride, a + 1, a + 1, a + ringStride, a + ringStride + 1);
-    }
-  }
-
-  const geometry = new THREE.BufferGeometry();
-  geometry.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
-  geometry.setAttribute('normal', new THREE.Float32BufferAttribute(normals, 3));
-  geometry.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
-  geometry.setIndex(indices);
-  geometry.computeBoundingSphere();
-  return geometry;
-}
-
-/** Signed shortest angular distance from `from` to `to` (radians). */
-function shortestAngle(from, to) {
-  let delta = (to - from) % (Math.PI * 2);
-  if (delta > Math.PI) delta -= Math.PI * 2;
-  if (delta < -Math.PI) delta += Math.PI * 2;
-  return delta;
-}
+export default CharacterController;

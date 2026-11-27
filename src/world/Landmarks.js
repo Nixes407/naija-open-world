@@ -1,5 +1,19 @@
 import * as THREE from 'three';
+import assets from '../core/AssetManager.js';
 
+/**
+ * Landmarks.js
+ * ---------------------------------------------------------------------------
+ * Sculpted, PBR-textured Lagos architectural icons:
+ *   1. NECOM House (Marina) — fluted concrete solar-fins + reflective glass
+ *      curtain wall + spire with glowing red aviation beacon
+ *   2. National Theatre (Iganmu) — sculpted LatheGeometry flared cap dome with
+ *      24 radial structural ribs + colonnaded circular plaza
+ *   3. Lekki-Ikoyi Link Bridge — sweeping curved concrete cable-stayed arch
+ *      pylon, fanned steel suspension cables, asphalt deck & night bridge lamps
+ *   4. Lagos Overhead Pedestrian Bridge (Oshodi/Mainland) — steel truss walkway
+ *      spanning the central avenue with iconic green "LAGOS STATE" banner
+ */
 export default class Landmarks {
   constructor(scene) {
     this.scene  = scene;
@@ -8,213 +22,323 @@ export default class Landmarks {
     scene.add(this._group);
   }
 
-  // ── Shared material helper ────────────────────
-  _mat(color, emissive = '#000000') {
-    return new THREE.MeshLambertMaterial({
-      color,
-      emissive,
-    });
-  }
+  /* ------------------------------------------------------------------------ */
+  /* 1. NECOM House — 32-storey Lagos Marina icon                             */
+  /* ------------------------------------------------------------------------ */
 
-  // ── NECOM House (tallest building in Lagos) ───
-  // Simplified: tall rectangular tower with
-  // antenna + horizontal banding
   _buildNECOMHouse(x, z) {
     const group = new THREE.Group();
 
-    // Main tower
-    const towerGeo = new THREE.BoxGeometry(18, 120, 18);
-    const tower    = new THREE.Mesh(
-      towerGeo, this._mat('#C0C0C0')
-    );
-    tower.position.y   = 60;
-    tower.castShadow   = true;
-    group.add(tower);
+    const concreteMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#d8d4ca',
+      repeatX: 4,
+      repeatY: 16,
+      roughness: 0.78,
+      metalness: 0.05,
+      normalScale: 0.6,
+      cacheKey: 'necom_concrete',
+    });
 
-    // Horizontal floor bands (every 10 floors)
-    for (let i = 0; i < 12; i++) {
-      const bandGeo = new THREE.BoxGeometry(
-        19.5, 0.8, 19.5
-      );
-      const band = new THREE.Mesh(
-        bandGeo, this._mat('#888888')
-      );
-      band.position.y = 10 + i * 10;
+    const towerTex = assets.getGlassTowerTextures();
+    const glassMat = new THREE.MeshStandardMaterial({
+      map: towerTex.map,
+      emissiveMap: towerTex.emissiveMap,
+      emissive: new THREE.Color('#ffe0a0'),
+      emissiveIntensity: 0,
+      roughness: 0.16,
+      metalness: 0.68,
+    });
+    assets.registerNepaMaterial(glassMat, { maxIntensity: 1.15, generatorBacked: true });
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: '#46505a',
+      roughness: 0.4,
+      metalness: 0.78,
+    });
+
+    // Multi-tiered podium base
+    const pod = new THREE.Mesh(new THREE.BoxGeometry(28, 8, 28), concreteMat);
+    pod.position.y = 4;
+    pod.castShadow = true;
+    pod.receiveShadow = true;
+    group.add(pod);
+
+    const podGlass = new THREE.Mesh(new THREE.BoxGeometry(28.2, 4.2, 28.2), glassMat);
+    podGlass.position.y = 4.2;
+    group.add(podGlass);
+
+    // Core reflective glass shaft
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(17.2, 112, 17.2), glassMat);
+    shaft.position.y = 64;
+    shaft.castShadow = true;
+    shaft.receiveShadow = true;
+    group.add(shaft);
+
+    // Signature vertical concrete brise-soleil fins around all 4 facades
+    const finGeo = new THREE.BoxGeometry(0.95, 114, 1.4);
+    for (let i = -3; i <= 3; i++) {
+      const offset = i * 2.4;
+      for (const s of [-1, 1]) {
+        const fZ = new THREE.Mesh(finGeo, concreteMat);
+        fZ.position.set(offset, 65, s * 9.0);
+        group.add(fZ);
+
+        const fX = new THREE.Mesh(new THREE.BoxGeometry(1.4, 114, 0.95), concreteMat);
+        fX.position.set(s * 9.0, 65, offset);
+        group.add(fX);
+      }
+    }
+
+    // Horizontal mechanical floor bands
+    for (let y = 24; y <= 116; y += 23) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(19.6, 1.6, 19.6), concreteMat);
+      band.position.y = y;
       group.add(band);
     }
 
-    // Top antenna
-    const antGeo = new THREE.CylinderGeometry(
-      0.3, 0.3, 20, 8
-    );
-    const ant = new THREE.Mesh(
-      antGeo, this._mat('#444444')
-    );
-    ant.position.y = 130;
-    group.add(ant);
+    // Crown observation ring + communications mast + red beacon
+    const crown = new THREE.Mesh(new THREE.CylinderGeometry(7.5, 9.2, 7, 16), concreteMat);
+    crown.position.y = 123.5;
+    group.add(crown);
 
-    // Base podium
-    const podGeo = new THREE.BoxGeometry(28, 8, 28);
-    const pod    = new THREE.Mesh(
-      podGeo, this._mat('#A0A0A0')
-    );
-    pod.position.y  = 4;
-    pod.castShadow  = true;
-    group.add(pod);
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.25, 0.9, 26, 10), steelMat);
+    mast.position.y = 139;
+    group.add(mast);
+
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: '#ff1744',
+      emissive: '#ff1744',
+      emissiveIntensity: 2.5,
+    });
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.55, 10, 10), beaconMat);
+    beacon.position.y = 152.3;
+    group.add(beacon);
 
     group.position.set(x, 0, z);
     group.name = 'NECOMHouse';
     return group;
   }
 
-  // ── National Theatre ──────────────────────────
-  // Iconic: 4 curved petal roofs rising from
-  // a circular base. Simplified as cylinders
-  // with angled box "petals"
+  /* ------------------------------------------------------------------------ */
+  /* 2. National Arts Theatre (Iganmu) — Sculpted Lathe Dome + Radial Ribs    */
+  /* ------------------------------------------------------------------------ */
+
   _buildNationalTheatre(x, z) {
     const group = new THREE.Group();
 
-    // Circular base
-    const baseGeo = new THREE.CylinderGeometry(
-      30, 32, 6, 32
-    );
-    const base    = new THREE.Mesh(
-      baseGeo, this._mat('#8B6914')
-    );
-    base.position.y  = 3;
-    base.castShadow  = true;
-    group.add(base);
-
-    // Central drum
-    const drumGeo = new THREE.CylinderGeometry(
-      18, 20, 20, 32
-    );
-    const drum    = new THREE.Mesh(
-      drumGeo, this._mat('#A0856A')
-    );
-    drum.position.y = 16;
-    group.add(drum);
-
-    // 4 roof petals (angled boxes around center)
-    const petalMat = this._mat('#6B4F2A');
-    const angles   = [0, Math.PI / 2,
-                      Math.PI, Math.PI * 1.5];
-    angles.forEach(angle => {
-      const petalGeo = new THREE.BoxGeometry(
-        22, 2, 18
-      );
-      const petal    = new THREE.Mesh(
-        petalGeo, petalMat
-      );
-      petal.position.set(
-        Math.sin(angle) * 18,
-        34,
-        Math.cos(angle) * 18
-      );
-      petal.rotation.y = angle;
-      // Tilt upward from center
-      petal.rotation.z = Math.sin(angle) *
-                         -0.35;
-      petal.rotation.x = Math.cos(angle) *
-                         -0.35;
-      petal.castShadow = true;
-      group.add(petal);
+    const travertineMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#d9c6a3',
+      repeatX: 12,
+      repeatY: 4,
+      roughness: 0.82,
+      normalScale: 0.65,
+      cacheKey: 'theatre_travertine',
     });
 
-    // Central crown
-    const crownGeo = new THREE.CylinderGeometry(
-      4, 6, 10, 16
-    );
-    const crown    = new THREE.Mesh(
-      crownGeo, this._mat('#5D3E1A')
-    );
-    crown.position.y = 41;
-    group.add(crown);
+    const bronzeMat = new THREE.MeshStandardMaterial({
+      color: '#7a5a33',
+      roughness: 0.48,
+      metalness: 0.55,
+    });
+
+    const glassMat = new THREE.MeshStandardMaterial({
+      color: '#1b3447',
+      emissive: '#ffd584',
+      emissiveIntensity: 0,
+      roughness: 0.2,
+      metalness: 0.65,
+    });
+    assets.registerNepaMaterial(glassMat, { maxIntensity: 0.85, generatorBacked: true });
+
+    // Stepped circular granite plinth & plaza
+    const plaza = new THREE.Mesh(new THREE.CylinderGeometry(33, 35, 2.2, 40), travertineMat);
+    plaza.position.y = 1.1;
+    plaza.receiveShadow = true;
+    group.add(plaza);
+
+    const base = new THREE.Mesh(new THREE.CylinderGeometry(28.5, 30, 5.5, 40), travertineMat);
+    base.position.y = 4.8;
+    base.castShadow = true;
+    base.receiveShadow = true;
+    group.add(base);
+
+    // Sculpted iconic flared military-cap profile via LatheGeometry
+    const profile = [
+      new THREE.Vector2(17.5, 7.5),
+      new THREE.Vector2(18.5, 14.0),
+      new THREE.Vector2(21.0, 20.0),
+      new THREE.Vector2(26.5, 27.5),
+      new THREE.Vector2(31.0, 31.5), // flared brim
+      new THREE.Vector2(29.5, 33.2),
+      new THREE.Vector2(20.0, 35.8),
+      new THREE.Vector2(10.0, 37.5),
+      new THREE.Vector2(0.1,  38.2),
+    ];
+    const capGeo = new THREE.LatheGeometry(profile, 36);
+    const cap = new THREE.Mesh(capGeo, travertineMat);
+    cap.castShadow = true;
+    cap.receiveShadow = true;
+    group.add(cap);
+
+    // Recessed glass gallery band around the lower drum
+    const glassRing = new THREE.Mesh(new THREE.CylinderGeometry(18.9, 18.2, 6.0, 36), glassMat);
+    glassRing.position.y = 11.2;
+    group.add(glassRing);
+
+    // 24 vertical structural fluted ribs around the flared crown
+    const ribCount = 24;
+    for (let i = 0; i < ribCount; i++) {
+      const a = (i / ribCount) * Math.PI * 2;
+      const rib = new THREE.Mesh(new THREE.BoxGeometry(0.75, 25, 2.4), bronzeMat);
+      rib.position.set(Math.sin(a) * 23.5, 20.5, Math.cos(a) * 23.5);
+      rib.rotation.y = a;
+      rib.rotation.x = -0.38;
+      rib.castShadow = true;
+      group.add(rib);
+    }
+
+    // Colonnade entrance pillars around base perimeter
+    const pillarGeo = new THREE.CylinderGeometry(0.45, 0.52, 7.5, 10);
+    for (let i = 0; i < 24; i++) {
+      const a = (i / 24) * Math.PI * 2;
+      const pillar = new THREE.Mesh(pillarGeo, travertineMat);
+      pillar.position.set(Math.sin(a) * 28.0, 6.0, Math.cos(a) * 28.0);
+      pillar.castShadow = true;
+      group.add(pillar);
+    }
 
     group.position.set(x, 0, z);
     group.name = 'NationalTheatre';
     return group;
   }
 
-  // ── Lekki-Ikoyi Link Bridge ───────────────────
-  // Cable-stayed bridge: deck + 2 pylons + cables
+  /* ------------------------------------------------------------------------ */
+  /* 3. Lekki-Ikoyi Link Bridge — Iconic Curved Cable-Stayed Arch             */
+  /* ------------------------------------------------------------------------ */
+
   _buildLekkiBridge(x, z) {
     const group = new THREE.Group();
+    const deckLen = 220;
+    const deckW = 14.5;
 
-    const deckLen  = 200;
-    const deckW    = 14;
+    const concreteMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#e6e3dc',
+      repeatX: 12,
+      repeatY: 2,
+      roughness: 0.76,
+      normalScale: 0.5,
+      cacheKey: 'lekki_bridge_concrete',
+    });
 
-    // Bridge deck
-    const deckGeo = new THREE.BoxGeometry(
-      deckLen, 1.2, deckW
-    );
-    const deck    = new THREE.Mesh(
-      deckGeo, this._mat('#808080')
-    );
-    deck.position.y   = 14;
-    deck.castShadow   = true;
+    const asphaltMat = assets.createPBRMaterial('asphalt', {
+      color: '#5a5f66',
+      repeatX: 22,
+      repeatY: 2,
+      roughness: 0.85,
+      cacheKey: 'lekki_bridge_asphalt',
+    });
+
+    const cableMat = new THREE.MeshStandardMaterial({
+      color: '#d2d8de',
+      roughness: 0.35,
+      metalness: 0.82,
+    });
+
+    const railMat = new THREE.MeshStandardMaterial({
+      color: '#7a828a',
+      roughness: 0.45,
+      metalness: 0.72,
+    });
+
+    const bridgeGlowMat = new THREE.MeshStandardMaterial({
+      color: '#fff6d6',
+      emissive: '#ffcf66',
+      emissiveIntensity: 0,
+      roughness: 0.2,
+    });
+    assets.registerNepaMaterial(bridgeGlowMat, { maxIntensity: 2.2, generatorBacked: true });
+
+    // Concrete box-girder deck + asphalt roadway
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(deckLen, 1.5, deckW), concreteMat);
+    deck.position.y = 14;
+    deck.castShadow = true;
     deck.receiveShadow = true;
     group.add(deck);
 
-    // Road surface on deck
-    const surfGeo = new THREE.BoxGeometry(
-      deckLen - 2, 0.2, deckW - 2
-    );
-    const surf    = new THREE.Mesh(
-      surfGeo, this._mat('#1a1a1a')
-    );
-    surf.position.y = 14.7;
-    group.add(surf);
+    const road = new THREE.Mesh(new THREE.PlaneGeometry(deckLen - 2, deckW - 2.2), asphaltMat);
+    road.rotation.x = -Math.PI / 2;
+    road.position.y = 14.78;
+    road.receiveShadow = true;
+    group.add(road);
 
-    // 2 cable-stay pylons
-    [-60, 60].forEach(px => {
-      const pylonGeo = new THREE.BoxGeometry(
-        2.5, 50, 2.5
+    // Side guardrails + median barrier
+    for (const rz of [-deckW / 2 + 0.35, 0, deckW / 2 - 0.35]) {
+      const barrier = new THREE.Mesh(
+        new THREE.BoxGeometry(deckLen, rz === 0 ? 0.85 : 1.1, 0.4),
+        rz === 0 ? concreteMat : railMat
       );
-      const pylon    = new THREE.Mesh(
-        pylonGeo, this._mat('#C0C0C0')
-      );
-      pylon.position.set(px, 39, 0);
-      pylon.castShadow = true;
-      group.add(pylon);
+      barrier.position.set(0, 15.25, rz);
+      group.add(barrier);
+    }
 
-      // Cable fan from pylon top to deck
-      const cabMat = this._mat('#999999');
-      for (let i = -5; i <= 5; i++) {
-        const dx     = i * 10;
-        const dy     = 14.6 - 64;
-        const dz     = 0;
-        const length = Math.sqrt(
-          (dx - px) * (dx - px) +
-          dy * dy
-        );
-        const cabGeo = new THREE.BoxGeometry(
-          0.2, length, 0.2
-        );
-        const cab = new THREE.Mesh(cabGeo, cabMat);
-        cab.position.set(
-          (px + dx) / 2,
-          64 + dy / 2,
-          0
-        );
-        cab.rotation.z = Math.atan2(
-          dx - px, -dy
-        );
-        group.add(cab);
+    // Iconic Lekki-Ikoyi sweeping concrete arch pylon (rising to y = 66m at center)
+    const archCurve = new THREE.CatmullRomCurve3([
+      new THREE.Vector3(0, 0, -deckW / 2 - 3.5),
+      new THREE.Vector3(0, 22, -deckW / 2 - 2.0),
+      new THREE.Vector3(0, 46, -deckW * 0.28),
+      new THREE.Vector3(0, 62, 0),
+      new THREE.Vector3(0, 46, deckW * 0.28),
+      new THREE.Vector3(0, 22, deckW / 2 + 2.0),
+      new THREE.Vector3(0, 0, deckW / 2 + 3.5),
+    ]);
+    const archGeo = new THREE.TubeGeometry(archCurve, 44, 1.65, 12, false);
+    const archMesh = new THREE.Mesh(archGeo, concreteMat);
+    archMesh.castShadow = true;
+    group.add(archMesh);
+
+    // Upper central pylon mast rising above arch apex (signature Lekki-Ikoyi silhouette)
+    const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.95, 1.85, 22, 12), concreteMat);
+    spire.position.set(0, 71, 0);
+    spire.castShadow = true;
+    group.add(spire);
+
+    // Fanned steel stay-cables anchoring from the upper mast to both bridge sides
+    const anchorTopY = 78;
+    for (let i = 1; i <= 9; i++) {
+      const spanX = i * 9.8;
+      const topY = anchorTopY - (i - 1) * 2.2;
+      for (const sideX of [-1, 1]) {
+        const start = new THREE.Vector3(0, topY, 0);
+        const end = new THREE.Vector3(sideX * spanX, 14.9, 0);
+        const dir = new THREE.Vector3().subVectors(end, start);
+        const len = dir.length();
+        const cable = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, len, 6), cableMat);
+        cable.position.copy(start).addScaledVector(dir, 0.5);
+        cable.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), dir.normalize());
+        group.add(cable);
       }
-    });
+    }
 
-    // Support piers underneath
-    for (let i = -80; i <= 80; i += 40) {
-      const pierGeo = new THREE.BoxGeometry(
-        3, 14, 3
-      );
-      const pier    = new THREE.Mesh(
-        pierGeo, this._mat('#A0A0A0')
-      );
-      pier.position.set(i, 7, 0);
-      pier.castShadow = true;
-      group.add(pier);
+    // Bridge concrete support piers descending into the lagoon
+    for (const px of [-90, -45, 45, 90]) {
+      for (const pz of [-4.2, 4.2]) {
+        const pier = new THREE.Mesh(new THREE.CylinderGeometry(1.3, 1.6, 15, 12), concreteMat);
+        pier.position.set(px, 6.8, pz);
+        pier.castShadow = true;
+        group.add(pier);
+      }
+    }
+
+    // Glowing bridge deck lamps along both sides
+    for (let lx = -96; lx <= 96; lx += 16) {
+      for (const lz of [-deckW / 2 + 0.5, deckW / 2 - 0.5]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.11, 5.2, 6), railMat);
+        post.position.set(lx, 17.4, lz);
+        group.add(post);
+        const bulb = new THREE.Mesh(new THREE.BoxGeometry(0.65, 0.22, 0.35), bridgeGlowMat);
+        bulb.position.set(lx, 19.9, lz * 0.9);
+        group.add(bulb);
+      }
     }
 
     group.position.set(x, 0, z);
@@ -223,48 +347,89 @@ export default class Landmarks {
     return group;
   }
 
-  // ── Build all landmarks ───────────────────────
+  /* ------------------------------------------------------------------------ */
+  /* 4. Lagos Steel Overhead Pedestrian Bridge (Oshodi/Ikorodu Rd icon!)      */
+  /* ------------------------------------------------------------------------ */
+
+  _buildPedestrianBridge(x, z) {
+    const group = new THREE.Group();
+    const span = 14.5;
+    const h = 5.6;
+
+    const steelMat = new THREE.MeshStandardMaterial({
+      color: '#2c3e50',
+      roughness: 0.45,
+      metalness: 0.72,
+    });
+    const deckMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#9b958a',
+      repeatX: 4,
+      repeatY: 1,
+      roughness: 0.9,
+    });
+
+    // Bridge walkway deck
+    const deck = new THREE.Mesh(new THREE.BoxGeometry(span, 0.45, 2.8), deckMat);
+    deck.position.y = h;
+    deck.castShadow = true;
+    group.add(deck);
+
+    // Steel truss side guardrails
+    for (const rz of [-1.35, 1.35]) {
+      const topBar = new THREE.Mesh(new THREE.BoxGeometry(span, 0.14, 0.14), steelMat);
+      topBar.position.set(0, h + 1.35, rz);
+      group.add(topBar);
+      for (let tx = -span / 2; tx <= span / 2; tx += 1.6) {
+        const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.35, 0.1), steelMat);
+        strut.position.set(tx, h + 0.7, rz);
+        group.add(strut);
+      }
+    }
+
+    // Support columns on both sidewalks
+    for (const sx of [-span / 2 + 0.6, span / 2 - 0.6]) {
+      for (const sz of [-1.1, 1.1]) {
+        const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, h, 8), steelMat);
+        col.position.set(sx, h / 2, sz);
+        col.castShadow = true;
+        group.add(col);
+      }
+    }
+
+    // Iconic green LAGOS STATE overhead banner on both faces
+    const bannerTex = assets.createSignBoardTexture(
+      'LAGOS STATE — EKO O NI BAJE',
+      'USE THE PEDESTRIAN BRIDGE  •  DRIVE SAFELY  •  LASTMA',
+      '#006837', '#FFFFFF', '#FFD700'
+    );
+    const bannerMat = new THREE.MeshStandardMaterial({
+      map: bannerTex,
+      emissiveMap: bannerTex,
+      emissive: '#ffffff',
+      emissiveIntensity: 0,
+      roughness: 0.45,
+    });
+    assets.registerNepaMaterial(bannerMat, { maxIntensity: 0.75, generatorBacked: false });
+    for (const bz of [-1.46, 1.46]) {
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.35, 0.1), bannerMat);
+      sign.position.set(0, h + 0.7, bz);
+      sign.rotation.y = bz > 0 ? 0 : Math.PI;
+      group.add(sign);
+    }
+
+    group.position.set(x, 0, z);
+    group.name = 'PedestrianBridge';
+    return group;
+  }
+
   build(options = {}) {
-    const {
-      cityOffsetX = 0,
-      cityOffsetZ = 0,
-    } = options;
+    const { cityOffsetX = 0, cityOffsetZ = 0 } = options;
 
-    // City grid occupies x: -175..+175 and z: -175..+175 (8x8 blocks of
-    // 40m + 10m roads, step 50m, centred on the origin). Every landmark is
-    // pushed 45m clear of that footprint so it can never sit on a road or a
-    // building block.
-
-    // NECOM House — placed EAST of city grid
-    // City east edge is at x=+175
-    // Place at x=+220 (45m clear of grid)
-    this._group.add(
-      this._buildNECOMHouse(
-        cityOffsetX + 220,
-        cityOffsetZ + 0
-      )
-    );
-
-    // National Theatre — placed WEST of city
-    // City west edge is at x=-175
-    // Place at x=-220 (45m clear of grid)
-    this._group.add(
-      this._buildNationalTheatre(
-        cityOffsetX - 220,
-        cityOffsetZ + 0
-      )
-    );
-
-    // Lekki-Ikoyi Bridge — placed SOUTH of city
-    // City south edge is at z=+175
-    // Place at z=+220 (45m clear of grid)
-    // This connects city to the lagoon (z=260)
-    this._group.add(
-      this._buildLekkiBridge(
-        cityOffsetX + 0,
-        cityOffsetZ + 220
-      )
-    );
+    this._group.add(this._buildNECOMHouse(cityOffsetX + 220, cityOffsetZ + 0));
+    this._group.add(this._buildNationalTheatre(cityOffsetX - 220, cityOffsetZ + 0));
+    this._group.add(this._buildLekkiBridge(cityOffsetX + 0, cityOffsetZ + 220));
+    // Overhead pedestrian bridge crossing central vertical avenue (x = 0, z = 25)
+    this._group.add(this._buildPedestrianBridge(cityOffsetX + 0, cityOffsetZ + 25));
 
     return this._group;
   }

@@ -114,58 +114,16 @@ export default class CollisionSystem {
           }
         }
 
-        // ── Compound wall colliders (4 sides) ──
-        // Low walls around larger buildings
-        const wallH = 0.6;
-        const wallT = 0.1;
-        // Front wall
-        this._addBox(
-          cx, wallH,
-          cz - blockSize / 2 + 1,
-          blockSize / 2 + 1, wallH, wallT
-        );
-        // Back wall
-        this._addBox(
-          cx, wallH,
-          cz + blockSize / 2 - 1,
-          blockSize / 2 + 1, wallH, wallT
-        );
-        // Left wall
-        this._addBox(
-          cx - blockSize / 2 + 1,
-          wallH, cz,
-          wallT, wallH, blockSize / 2 + 1
-        );
-        // Right wall
-        this._addBox(
-          cx + blockSize / 2 - 1,
-          wallH, cz,
-          wallT, wallH, blockSize / 2 + 1
-        );
-
-        // ── Bus stop colliders ──
-        if ((r + c) % 3 === 0) {
-          // Match bus stop position from
-          // StreetFurniture._makeBusStop()
-          this._addBox(
-            cx, 1.5,
-            cz - blockSize / 2 -
-            roadWidth / 2 + 2,
-            2.5, 1.5, 1.2
-          );
-        }
-
-        // ── Parked danfo colliders ──
-        // Approximate positions from
-        // AmbientDetails (road edge)
-        this._addBox(
-          cx, 1.1,
-          cz - blockSize / 2 -
-          roadWidth / 2 + 3,
-          2.75, 1.1, 1.2
-        );
+        // Note: Do NOT enclose entire city blocks with solid 4-side perimeter
+        // walls or hardcode phantom road colliders — individual building
+        // footprints (registered via buildingData above) already collide
+        // accurately, keeping sidewalks, courtyards, the NNPC station, and
+        // Oshodi Motor Park freely walkable!
       }
     }
+
+    // Southern Marina seawall boundary so player stays on land above Lagos Lagoon
+    this._addBox(0, 2, 206, 360, 6, 1.8);
   }
 
   // ── Landmark colliders ────────────────────

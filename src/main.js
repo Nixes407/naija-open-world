@@ -13,6 +13,7 @@ import { Renderer } from './core/Renderer.js';
 import { InputManager } from './core/InputManager.js';
 import { CharacterController } from './player/CharacterController.js';
 import { TimeSystem } from './world/TimeSystem.js';
+import assets from './core/AssetManager.js';
 import CharacterCreator from './ui/CharacterCreator.js';
 import PlayerState from './systems/PlayerState.js';
 import StatsHUD from './ui/StatsHUD.js';
@@ -154,6 +155,7 @@ const miniMap = new MiniMap(
 //   Naija.renderer.setQualityTier(0)
 window.Naija = {
   renderer, input, time, player, mobileControls,
+  worldBuilder, ambientDetails, assets,
   playerState: playerState,
   statsHUD: statsHUD,
   miniMap: miniMap,
@@ -175,90 +177,74 @@ window.addEventListener('naija:toggleMap',
 /* Pointer lock / start overlay                                                */
 /* -------------------------------------------------------------------------- */
 
+const DISTRICT_SPAWNS = {
+  Mushin: { x: -75, z: -100, yaw: Math.PI },
+  Oshodi: { x: -25, z: 25,   yaw: Math.PI },
+  Ikeja:  { x:  25, z: -50,  yaw: Math.PI },
+  VI:     { x: -75, z: 125,  yaw: 0 },
+  Lekki:  { x:  75, z: 125,  yaw: 0 },
+};
+
+let hasCreatedCharacter = false;
+let creatorOpen = false;
+
 async function startPlaying() {
   overlay.classList.add('hidden');
-  // The mobile look zone is built with pointer-events:none precisely so it
-  // cannot swallow the tap that starts the game. Now that the overlay is out
-  // of the way, switch camera-look capture on. No-op on desktop.
   mobileControls.enable();
-  input.requestPointerLock();
 
-  // Open character creator
+  // Already created character: clicking canvas/overlay simply re-locks pointer!
+  if (hasCreatedCharacter) {
+    input.requestPointerLock();
+    return;
+  }
+  if (creatorOpen) return;
+  creatorOpen = true;
+
+  // Open character creator BEFORE locking pointer so the user can interact cleanly
   const creator = new CharacterCreator();
   const charResult = await creator.open();
+  creatorOpen = false;
+  hasCreatedCharacter = true;
 
-  // Initialize player state
+  // Initialize player state & reveal MiniMap
   playerState.init(charResult);
-
-  // StatsHUD shows itself off the playerState 'init' event; the mini map
-  // has no such hook, so reveal it here alongside the rest of the HUD.
   miniMap.show();
 
-  // Apply chosen skin tone to 3D character
-  if (player && player.mesh) {
-    const skinColor = charResult.skinTone.color;
-    player.mesh.traverse(child => {
-      if (child.isMesh && child.material) {
-        const c = child.material.color;
-        if (!c) return;
-        const r = Math.round(c.r * 255);
-        const g = Math.round(c.g * 255);
-        const b = Math.round(c.b * 255);
-        if (r > 100 && r < 180 &&
-            g > 50  && g < 120 &&
-            b > 10  && b < 80) {
-          child.material = child.material.clone();
-          child.material.color.set(skinColor);
-          child.material.emissive.set(skinColor)
-            .multiplyScalar(0.15);
-        }
-      }
-    });
+  // Apply real rigged 3D character appearance (skin, Nigerian outfit, hair, accessories)
+  if (player && charResult) {
+    player.applyAppearance(charResult);
+    const startArea = charResult.origin?.startArea || 'Oshodi';
+    const spawn = DISTRICT_SPAWNS[startArea] || DISTRICT_SPAWNS.Oshodi;
+    player.setPosition(spawn.x, 0.2, spawn.z);
+    player.cameraYaw = spawn.yaw;
   }
 
-  // Apply photo to HUD avatar
-  if (charResult.photoURL) {
-    const av =
-      document.getElementById('hud-avatar');
+  // Apply photo to HUD avatar if uploaded
+  if (charResult?.photoURL) {
+    const av = document.getElementById('hud-avatar');
     if (av) {
-      av.innerHTML = `<img src="${
-        charResult.photoURL
-      }" style="width:100%;height:100%;
-                object-fit:cover;
-                border-radius:50%">`;
-    }
-
-    // Apply photo as texture to 3D head
-    if (player?.mesh) {
-      const tex = new THREE.TextureLoader()
-        .load(charResult.photoURL);
-      player.mesh.traverse(child => {
-        if (!child.isMesh) return;
-        const geo = child.geometry;
-        if (!geo) return;
-        // Target sphere geometry (the head)
-        if (geo.type === 'SphereGeometry' ||
-            geo.parameters?.radius >= 0.15) {
-          child.material =
-            child.material.clone();
-          child.material.map = tex;
-          child.material.needsUpdate = true;
-        }
-      });
+      av.innerHTML = `<img src="${charResult.photoURL}" style="width:100%;height:100%;object-fit:cover;border-radius:50%">`;
     }
   }
 
-  // Log to console for now
+  input.requestPointerLock();
+
   console.log(
     '✅ Character:', charResult.name,
     '| Origin:', charResult.origin.name,
-    '| Money: ₦' +
-    charResult.origin.startMoney.toLocaleString()
+    '| District:', charResult.origin.startArea,
+    '| Money: ₦' + charResult.origin.startMoney.toLocaleString()
   );
 }
 
 overlay.addEventListener('click', startPlaying);
-canvas.addEventListener('click', startPlaying);
+canvas.addEventListener('click', () => {
+  if (hasCreatedCharacter) {
+    input.requestPointerLock();
+  } else {
+    startPlaying();
+  }
+});
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;

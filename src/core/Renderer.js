@@ -1,4 +1,6 @@
 import * as THREE from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import assets from './AssetManager.js';
 
 /**
  * Renderer.js
@@ -117,15 +119,23 @@ export class Renderer {
     this.quality = 'high';
     this.webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
     this.webgl.shadowMap.enabled = true;
-    this.webgl.shadowMap.type = THREE.PCFShadowMap;
+    this.webgl.shadowMap.type = THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
-    // No tone mapping keeps the specified palette (#C2956C / #87CEEB / #FFD700)
-    // faithful to the design instead of filmic-shifting it.
-    this.webgl.toneMapping = THREE.NoToneMapping;
+    // ACES Filmic tone mapping + subtle exposure boost gives PBR asphalt,
+    // corrugated zinc, glass towers, and Danfo paint a grounded real-world look.
+    this.webgl.toneMapping = THREE.ACESFilmicToneMapping;
+    this.webgl.toneMappingExposure = 1.08;
 
     /* --------------------------------- Scene --------------------------------- */
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, 80, 430);
+    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, 85, 420);
+
+    // PBR image-based lighting (IBL) so car paint, glass towers, windows and
+    // Lagos Lagoon catch realistic sky reflections instead of looking flat.
+    this._pmrem = new THREE.PMREMGenerator(this.webgl);
+    this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this._envRT.texture;
+    this.scene.environmentIntensity = 0.55;
 
     /* --------------------------------- Camera -------------------------------- */
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 4000);
@@ -178,10 +188,10 @@ export class Renderer {
     this.sunLight.shadow.mapSize.set(2048, 2048);
     this.sunLight.shadow.camera.near = 0.5;
     this.sunLight.shadow.camera.far = 400;
-    this.sunLight.shadow.bias = -0.0006;
-    this.sunLight.shadow.normalBias = 0.03;
-    // A tight frustum around the player keeps a 2048 map sharp on a big world.
-    const shadowExtent = 40;
+    this.sunLight.shadow.bias = -0.0005;
+    this.sunLight.shadow.normalBias = 0.035;
+    // Balanced frustum around the player keeps building & vehicle shadows crisp.
+    const shadowExtent = 60;
     this.sunLight.shadow.camera.left = -shadowExtent;
     this.sunLight.shadow.camera.right = shadowExtent;
     this.sunLight.shadow.camera.top = shadowExtent;
@@ -279,16 +289,17 @@ export class Renderer {
     return texture;
   }
 
-  /** The 500m x 500m flat ground plane. */
+  /** The 500m x 500m ground plane textured with real CC0 laterite soil PBR. */
   _createGround() {
-    this.groundTexture = this._createGroundTexture();
-
     const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 1, 1);
-    const material = new THREE.MeshStandardMaterial({
-      map: this.groundTexture,
-      color: 0xffffff, // texture already carries SOIL_COLOR
-      roughness: 0.98,
-      metalness: 0,
+    const material = assets.createPBRMaterial('soil', {
+      color: '#C89D72',
+      repeatX: 55,
+      repeatY: 55,
+      roughness: 0.96,
+      metalness: 0.0,
+      normalScale: 0.65,
+      cacheKey: 'lagos_ground_soil',
     });
 
     const ground = new THREE.Mesh(geometry, material);
@@ -394,10 +405,15 @@ export class Renderer {
     const fog = this.scene.fog;
     this._fogColor.copy(this._horizonColor).lerp(this._tmpColor.setHex(COLORS.nightSkyTop), env.nightness * 0.35);
     fog.color.copy(this._fogColor);
-    // Haze: the soil dissolves into the horizon colour before the edge of the
-    // 500m plane, which also hides the world boundary.
-    fog.near = 70;
-    fog.far = 340;
+    // Atmospheric Lagos tropical haze — lets landmarks stay visible on the horizon.
+    fog.near = 85;
+    fog.far = 420;
+
+    // Scale IBL sky reflections with daylight so cars & glass dim realistically at night.
+    this.scene.environmentIntensity = 0.16 + 0.54 * day + 0.20 * twilight;
+
+    // Drive NEPA-powered streetlamps, glowing shop signs & lit apartment windows.
+    assets.updateNightLighting(smoothstep(0.18, 0.72, env.nightness + twilight * 0.45));
 
     /* --------------------------------- Sun light ------------------------------ */
     // Warm, low sun near the horizon; crisp white when high.
