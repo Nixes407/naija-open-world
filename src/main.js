@@ -293,11 +293,12 @@ function updateFps(dt) {
   if (quality.cooldown > 0) return;
 
   const lastTier = Renderer.QUALITY_TIERS.length - 1;
-  if (quality.smoothedFps < 45 && renderer.qualityTier < lastTier) {
+  const targetMinFps = renderer.isMobile ? 32 : 45;
+  if (quality.smoothedFps < targetMinFps && renderer.qualityTier < lastTier) {
     renderer.setQualityTier(renderer.qualityTier + 1);
-    quality.cooldown = 3;
+    quality.cooldown = 1.5;
     console.info(`[Naija] Quality -> ${renderer.quality} (${quality.smoothedFps.toFixed(0)} fps)`);
-  } else if (quality.smoothedFps > 58 && renderer.qualityTier > 0) {
+  } else if (quality.smoothedFps > 56 && renderer.qualityTier > 0) {
     renderer.setQualityTier(renderer.qualityTier - 1);
     quality.cooldown = 10;
     console.info(`[Naija] Quality -> ${renderer.quality} (${quality.smoothedFps.toFixed(0)} fps)`);
@@ -312,7 +313,8 @@ function updateClockHud(dt) {
   hudTime.textContent = time.formatTime();
   hudPhase.textContent = time.phase;
   hudDay.textContent = `Day ${time.day}`;
-  hudStats.innerHTML = `<b>${Math.round(quality.smoothedFps)}</b> fps &middot; ${renderer.quality}`;
+  const calls = renderer.webgl?.info?.render?.calls ?? 0;
+  hudStats.innerHTML = `<b>${Math.round(quality.smoothedFps)}</b> fps &middot; ${calls} draws &middot; ${renderer.quality}`;
 }
 
 /* -------------------------------------------------------------------------- */

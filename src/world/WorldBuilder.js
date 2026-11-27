@@ -140,6 +140,26 @@ export default class WorldBuilder {
       metalness: 0.05,
     }));
 
+    const viCanopyMat = new THREE.MeshStandardMaterial({
+      color: '#203a4f',
+      roughness: 0.2,
+      metalness: 0.65,
+    });
+
+    const beaconMat = new THREE.MeshStandardMaterial({
+      color: '#ff1744',
+      emissive: '#ff1744',
+      emissiveIntensity: 1.8,
+    });
+
+    const glassRailMat = new THREE.MeshStandardMaterial({
+      color: '#1b3549',
+      roughness: 0.18,
+      metalness: 0.6,
+      transparent: true,
+      opacity: 0.78,
+    });
+
     this._mats = {
       winMat,
       winMatGen,
@@ -151,6 +171,9 @@ export default class WorldBuilder {
       concreteTrimMat,
       courtyardPaverMat,
       awningMats,
+      viCanopyMat,
+      beaconMat,
+      glassRailMat,
     };
     return this._mats;
   }
@@ -203,20 +226,11 @@ export default class WorldBuilder {
     }
 
     // Ribbed black cylindrical GeePee tank + top lid
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 1.45, 14), M.tankBlackMat);
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 1.45, 9), M.tankBlackMat);
     body.position.y = baseY + 0.72;
-    body.castShadow = true;
     g.add(body);
 
-    const ringGeo = new THREE.TorusGeometry(0.70, 0.035, 6, 16);
-    ringGeo.rotateX(Math.PI / 2);
-    for (const ry of [0.38, 0.75, 1.12]) {
-      const ring = new THREE.Mesh(ringGeo, M.tankBlackMat);
-      ring.position.y = baseY + ry;
-      g.add(ring);
-    }
-
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 10), M.tankBlackMat);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 8), M.tankBlackMat);
     lid.position.y = baseY + 1.5;
     g.add(lid);
 
@@ -239,13 +253,15 @@ export default class WorldBuilder {
   }
 
   _addPitchedZincRoof(parent, w, d, h, roofColor) {
+    // Share ONE pooled PBR material per roof color (zero per-building texture clones!)
     const roofMat = assets.createPBRMaterial('zinc_roof', {
       color: roofColor,
-      repeatX: Math.max(2, Math.round(w / 3)),
-      repeatY: Math.max(2, Math.round(d / 3)),
+      repeatX: 3,
+      repeatY: 3,
       roughness: 0.62,
       metalness: 0.42,
-      normalScale: 0.95,
+      normalScale: 0.9,
+      cacheKey: `lagos_zinc_${roofColor}`,
     });
 
     const overhang = 0.65;
@@ -294,13 +310,15 @@ export default class WorldBuilder {
     const wallColor = MAINLAND_WALL_COLORS[Math.floor(rand() * MAINLAND_WALL_COLORS.length)];
     const roofColor = ZINC_ROOF_COLORS[Math.floor(rand() * ZINC_ROOF_COLORS.length)];
 
+    // Share ONE pooled PBR material per wall color across the entire city!
     const wallMat = assets.createPBRMaterial('concrete_wall', {
       color: wallColor,
-      repeatX: Math.max(1, Math.round(w / 4)),
-      repeatY: Math.max(1, Math.round(h / 4)),
+      repeatX: 2,
+      repeatY: 2,
       roughness: 0.90,
       metalness: 0.02,
       normalScale: 0.85,
+      cacheKey: `lagos_wall_${wallColor}`,
     });
 
     // Concrete plinth foundation
@@ -375,7 +393,6 @@ export default class WorldBuilder {
           const awning = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.3, 0.08, 1.15), awMat);
           awning.position.set(sx, 2.34, faceZ + zSign * 0.56);
           awning.rotation.x = zSign * 0.22;
-          awning.castShadow = true;
           group.add(awning);
         }
       }
@@ -396,20 +413,22 @@ export default class WorldBuilder {
             M.concreteTrimMat
           );
           deck.position.set(0, fy + 0.08, faceZ + zSign * (balcD / 2));
-          deck.castShadow = true;
           group.add(deck);
 
-          // Top handrail + bottom bar + vertical iron bars
+          // Top handrail + mid bar + vertical iron posts
           const railZ = faceZ + zSign * (balcD - 0.08);
           const topRail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.07, 0.07), M.ironMat);
           topRail.position.set(0, fy + 1.05, railZ);
           group.add(topRail);
 
-          const postStep = 0.7;
-          const nPosts = Math.floor(balcW / postStep);
-          const postGeo = new THREE.BoxGeometry(0.04, 0.96, 0.04);
+          const midRail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.05, 0.05), M.ironMat);
+          midRail.position.set(0, fy + 0.56, railZ);
+          group.add(midRail);
+
+          const nPosts = 4;
+          const postGeo = new THREE.BoxGeometry(0.05, 0.96, 0.05);
           for (let p = 0; p <= nPosts; p++) {
-            const px = -balcW / 2 + (balcW * p) / Math.max(1, nPosts);
+            const px = -balcW / 2 + (balcW * p) / nPosts;
             const post = new THREE.Mesh(postGeo, M.ironMat);
             post.position.set(px, fy + 0.56, railZ);
             group.add(post);
@@ -497,27 +516,13 @@ export default class WorldBuilder {
     group.add(podium);
 
     // Glass entrance canopy
-    const canopyMat = new THREE.MeshStandardMaterial({
-      color: '#203a4f',
-      roughness: 0.15,
-      metalness: 0.75,
-    });
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.22, 2.2), canopyMat);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.22, 2.2), M.viCanopyMat);
     canopy.position.set(0, 3.8, (d + 1.4) / 2 + 1.0);
     group.add(canopy);
 
-    // Reflective glass curtain-wall shaft
+    // Reflective glass curtain-wall shaft (shared pooled material -> 1 draw call!)
     const shaftH = h - podH;
-    const towerMat = M.towerMat.clone();
-    towerMat.map = M.towerMat.map.clone();
-    towerMat.map.repeat.set(Math.max(1, Math.round(w / 10)), Math.max(1, Math.round(shaftH / 12)));
-    towerMat.map.needsUpdate = true;
-    towerMat.emissiveMap = M.towerMat.emissiveMap.clone();
-    towerMat.emissiveMap.repeat.copy(towerMat.map.repeat);
-    towerMat.emissiveMap.needsUpdate = true;
-    assets.registerNepaMaterial(towerMat, { maxIntensity: 1.05, generatorBacked: true });
-
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, shaftH, d), towerMat);
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, shaftH, d), M.towerMat);
     shaft.position.y = podH + shaftH / 2;
     shaft.castShadow = true;
     shaft.receiveShadow = true;
@@ -544,12 +549,7 @@ export default class WorldBuilder {
       const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 8, 8), M.ironMat);
       spire.position.y = h + 7.5;
       group.add(spire);
-      const beaconMat = new THREE.MeshStandardMaterial({
-        color: '#ff1744',
-        emissive: '#ff1744',
-        emissiveIntensity: 1.8,
-      });
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 8, 8), beaconMat);
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), M.beaconMat);
       beacon.position.y = h + 11.6;
       group.add(beacon);
     }
@@ -574,6 +574,7 @@ export default class WorldBuilder {
       repeatY: 2,
       roughness: 0.78,
       normalScale: 0.45,
+      cacheKey: `lekki_wall_${wallColor}`,
     });
 
     // Main two-storey house volume
@@ -589,10 +590,7 @@ export default class WorldBuilder {
     upperBox.castShadow = true;
     group.add(upperBox);
 
-    const glassRail = new THREE.Mesh(
-      new THREE.BoxGeometry(w * 0.36, 1.0, 0.08),
-      new THREE.MeshStandardMaterial({ color: '#1b3549', roughness: 0.15, metalness: 0.7, transparent: true, opacity: 0.8 })
-    );
+    const glassRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 1.0, 0.08), M.glassRailMat);
     glassRail.position.set(w * 0.3, 4.35, d / 2 + 1.0);
     group.add(glassRail);
 
@@ -978,6 +976,10 @@ export default class WorldBuilder {
         }
       }
     }
+
+    // Collapse ~12,000 individual architectural sub-meshes into ~35 batched
+    // draw calls for silky-smooth mobile 60fps performance!
+    assets.batchStaticGroup(this._group, { quadrants: false });
 
     return this._group;
   }

@@ -355,10 +355,13 @@ export default class RoadNetwork {
       const slabInst = new THREE.InstancedMesh(slabGeo, slabMat, slabMatrices.length);
       slabMatrices.forEach((m, i) => slabInst.setMatrixAt(i, m));
       slabInst.instanceMatrix.needsUpdate = true;
-      slabInst.castShadow = true;
+      slabInst.castShadow = false;
       slabInst.receiveShadow = true;
       this._group.add(slabInst);
     }
+
+    // Batch ~860 static road/sidewalk/kerb/gutter meshes into ~10 draw calls!
+    assets.batchStaticGroup(this._group, { quadrants: false });
 
     return this._group;
   }

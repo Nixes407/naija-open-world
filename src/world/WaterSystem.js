@@ -76,29 +76,21 @@ export default class WaterSystem {
 
     this._normalTex = this._createWaterNormalTexture();
 
-    const waterGeo = new THREE.PlaneGeometry(width, length, 24, 16);
+    const waterGeo = new THREE.PlaneGeometry(width, length, 2, 2);
     waterGeo.rotateX(-Math.PI / 2);
-    const pos = waterGeo.attributes.position;
-    const originY = new Float32Array(pos.count);
-    for (let i = 0; i < pos.count; i++) originY[i] = pos.getY(i);
-    waterGeo.userData.originY = originY;
 
-    const waterMat = new THREE.MeshPhysicalMaterial({
+    // Lightweight reflective PBR water (GPU normal-map scroll, zero CPU vertex loop)
+    const waterMat = new THREE.MeshStandardMaterial({
       color: new THREE.Color('#0c4c68'),
-      roughness: 0.14,
-      metalness: 0.12,
-      reflectivity: 0.9,
-      clearcoat: 0.85,
-      clearcoatRoughness: 0.12,
+      roughness: 0.16,
+      metalness: 0.34,
       normalMap: this._normalTex,
       normalScale: new THREE.Vector2(0.55, 0.55),
-      transparent: true,
-      opacity: 0.92,
     });
 
     const lagoon = new THREE.Mesh(waterGeo, waterMat);
     lagoon.position.set(x, -0.35, lagoonCenterZ);
-    lagoon.receiveShadow = true;
+    lagoon.receiveShadow = false;
     lagoon.name = 'lagoon';
     this._group.add(lagoon);
 
@@ -148,26 +140,9 @@ export default class WaterSystem {
 
   update() {
     const t = this._clock.getElapsedTime();
-
     if (this._normalTex) {
       this._normalTex.offset.set(t * 0.025, t * 0.018);
     }
-
-    const lagoon = this._group.getObjectByName('lagoon');
-    if (!lagoon) return;
-
-    const pos = lagoon.geometry.attributes.position;
-    const originY = lagoon.geometry.userData.originY;
-    if (!originY) return;
-
-    for (let i = 0; i < pos.count; i++) {
-      const vx = pos.getX(i);
-      const vz = pos.getZ(i);
-      const wave = Math.sin(vx * 0.03 + t * 0.9) * 0.12 +
-                   Math.cos(vz * 0.05 + t * 0.7) * 0.09;
-      pos.setY(i, originY[i] + wave);
-    }
-    pos.needsUpdate = true;
   }
 
   dispose() {

@@ -2,6 +2,10 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+
+const IS_MOBILE = typeof window !== 'undefined' &&
+  ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 
 /**
  * AssetManager.js
@@ -69,7 +73,7 @@ class AssetManager {
       const tex = this.texLoader.load(`/assets/textures/${name}_${suffix}.jpg`);
       tex.wrapS = THREE.RepeatWrapping;
       tex.wrapT = THREE.RepeatWrapping;
-      tex.anisotropy = 4;
+      tex.anisotropy = IS_MOBILE ? 2 : 4;
       if (isSRGB) tex.colorSpace = THREE.SRGBColorSpace;
       return tex;
     };
@@ -559,15 +563,16 @@ class AssetManager {
 
     clone.traverse((child) => {
       if (!child.isMesh) return;
-      child.castShadow = true;
-      child.receiveShadow = true;
+      const isWheel = child.name.includes('wheel');
+      child.castShadow = !isWheel && !IS_MOBILE;
+      child.receiveShadow = !isWheel;
 
       const oldMat = child.material;
       const mat = new THREE.MeshStandardMaterial({
         map: paintTex || (oldMat && oldMat.map) || null,
         color: new THREE.Color('#ffffff'),
-        roughness: child.name.includes('wheel') ? 0.85 : 0.28,
-        metalness: child.name.includes('wheel') ? 0.12 : 0.32,
+        roughness: isWheel ? 0.85 : 0.28,
+        metalness: isWheel ? 0.12 : 0.32,
       });
       child.material = mat;
     });
@@ -675,6 +680,215 @@ class AssetManager {
       }
     });
     return clone;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* High-Performance Static Geometry Batcher & GLB Instancer (Mobile 60fps!) */
+  /* ------------------------------------------------------------------------ */
+
+  /**
+   * Normalize a geometry for safe BufferGeometryUtils.mergeGeometries():
+   * converts indexed -> non-indexed, keeps ONLY (position, normal, uv),
+   * and bakes the provided world matrix directly into vertices.
+   */
+  _prepGeometryForMerge(rawGeo, worldMatrix) {
+    const g = rawGeo.index ? rawGeo.toNonIndexed() : rawGeo.clone();
+
+    // Ensure position/normal/uv are plain Float32BufferAttributes (handles quantized GLBs)
+    for (const key of Object.keys(g.attributes)) {
+      if (key !== 'position' && key !== 'normal' && key !== 'uv') {
+        g.deleteAttribute(key);
+        continue;
+      }
+      const attr = g.attributes[key];
+      if (attr.isInterleavedBufferAttribute || !(attr.array instanceof Float32Array)) {
+        const itemSize = attr.itemSize;
+        const arr = new Float32Array(attr.count * itemSize);
+        for (let i = 0; i < attr.count; i++) {
+          arr[i * itemSize] = attr.getX(i);
+          if (itemSize > 1) arr[i * itemSize + 1] = attr.getY(i);
+          if (itemSize > 2) arr[i * itemSize + 2] = attr.getZ(i);
+        }
+        g.setAttribute(key, new THREE.BufferAttribute(arr, itemSize));
+      }
+    }
+
+    g.applyMatrix4(worldMatrix);
+
+    const count = g.attributes.position.count;
+    if (!g.attributes.normal) {
+      g.computeVertexNormals();
+    }
+    if (!g.attributes.uv) {
+      g.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(count * 2), 2));
+    }
+    return g;
+  }
+
+  /**
+   * Collapse thousands of static child meshes inside `group` into minimal
+   * merged draw calls grouped by (material, castShadow, optional spatial cell).
+   * Also merges all THREE.Line children into ONE single THREE.LineSegments.
+   * Preserves any children marked with `userData.skipBatch = true`.
+   */
+  batchStaticGroup(group, { quadrants = true, cellSize = 180 } = {}) {
+    group.updateMatrixWorld(true);
+
+    const meshBuckets = new Map();
+    const lineBuckets = new Map();
+    const keepNodes = [];
+    const oldGeos = new Set();
+    const tmpPos = new THREE.Vector3();
+
+    group.traverse((obj) => {
+      if (obj === group) return;
+      // Check if an ancestor asked to skip batching
+      let p = obj;
+      while (p && p !== group) {
+        if (p.userData?.skipBatch) {
+          if (p === obj) keepNodes.push(obj);
+          return;
+        }
+        p = p.parent;
+      }
+
+      if (obj.isInstancedMesh || obj.isSkinnedMesh) {
+        keepNodes.push(obj);
+        return;
+      }
+
+      if (obj.isMesh && obj.geometry && obj.material && !Array.isArray(obj.material)) {
+        const prepped = this._prepGeometryForMerge(obj.geometry, obj.matrixWorld);
+        oldGeos.add(obj.geometry);
+
+        let qKey = '0,0';
+        if (quadrants) {
+          tmpPos.setFromMatrixPosition(obj.matrixWorld);
+          qKey = `${Math.floor(tmpPos.x / cellSize)},${Math.floor(tmpPos.z / cellSize)}`;
+        }
+        const cast = obj.castShadow ? 1 : 0;
+        const recv = obj.receiveShadow ? 1 : 0;
+        const key = `${obj.material.uuid}|${cast}|${recv}|${qKey}`;
+
+        let bucket = meshBuckets.get(key);
+        if (!bucket) {
+          bucket = { material: obj.material, castShadow: !!cast, receiveShadow: !!recv, geos: [] };
+          meshBuckets.set(key, bucket);
+        }
+        bucket.geos.push(prepped);
+      } else if (obj.isLine && !obj.isLineSegments && obj.geometry && obj.material) {
+        const posAttr = obj.geometry.attributes.position;
+        if (posAttr && posAttr.count >= 2) {
+          let bucket = lineBuckets.get(obj.material.uuid);
+          if (!bucket) {
+            bucket = { material: obj.material, verts: [] };
+            lineBuckets.set(obj.material.uuid, bucket);
+          }
+          const a = new THREE.Vector3();
+          const b = new THREE.Vector3();
+          for (let i = 0; i < posAttr.count - 1; i++) {
+            a.fromBufferAttribute(posAttr, i).applyMatrix4(obj.matrixWorld);
+            b.fromBufferAttribute(posAttr, i + 1).applyMatrix4(obj.matrixWorld);
+            bucket.verts.push(a.x, a.y, a.z, b.x, b.y, b.z);
+          }
+          oldGeos.add(obj.geometry);
+        }
+      }
+    });
+
+    // Preserve skipped nodes' world transforms before clearing group
+    for (const node of keepNodes) {
+      node.updateMatrixWorld(true);
+      group.attach(node);
+    }
+
+    // Remove all non-preserved children
+    for (let i = group.children.length - 1; i >= 0; i--) {
+      const child = group.children[i];
+      if (!keepNodes.includes(child)) {
+        group.remove(child);
+      }
+    }
+
+    // Dispose raw unmerged geometries
+    for (const g of oldGeos) g.dispose();
+
+    // Emit one merged Mesh per bucket
+    for (const bucket of meshBuckets.values()) {
+      const merged = mergeGeometries(bucket.geos, false);
+      for (const g of bucket.geos) g.dispose();
+      if (!merged) continue;
+      merged.computeBoundingSphere();
+      const mesh = new THREE.Mesh(merged, bucket.material);
+      mesh.castShadow = bucket.castShadow;
+      mesh.receiveShadow = bucket.receiveShadow;
+      group.add(mesh);
+    }
+
+    // Emit one merged LineSegments per line material
+    for (const bucket of lineBuckets.values()) {
+      if (bucket.verts.length === 0) continue;
+      const geo = new THREE.BufferGeometry();
+      geo.setAttribute('position', new THREE.Float32BufferAttribute(bucket.verts, 3));
+      geo.computeBoundingSphere();
+      const segs = new THREE.LineSegments(geo, bucket.material);
+      group.add(segs);
+    }
+
+    return group;
+  }
+
+  /**
+   * Stamp a loaded GLB prop across many world transforms using InstancedMesh
+   * (1 draw call per unique sub-mesh regardless of instance count!).
+   */
+  async spawnInstancedProp(modelName, matrices, {
+    scale = 1,
+    castShadow = false,
+    receiveShadow = true,
+    roughness = 0.72,
+    metalness = 0.25,
+  } = {}) {
+    if (!matrices || matrices.length === 0) return new THREE.Group();
+    const model = await this.loadProp(modelName, { roughness, metalness });
+    model.scale.setScalar(scale);
+    model.updateMatrixWorld(true);
+
+    // Align bottom flush to y = 0
+    const box = new THREE.Box3().setFromObject(model);
+    model.position.y -= box.min.y;
+    model.updateMatrixWorld(true);
+
+    // Group sub-meshes by material and merge into minimal prototype geometries
+    const byMat = new Map();
+    model.traverse((obj) => {
+      if (!obj.isMesh || !obj.geometry || !obj.material) return;
+      const prepped = this._prepGeometryForMerge(obj.geometry, obj.matrixWorld);
+      let entry = byMat.get(obj.material.uuid);
+      if (!entry) {
+        entry = { material: obj.material, geos: [] };
+        byMat.set(obj.material.uuid, entry);
+      }
+      entry.geos.push(prepped);
+    });
+
+    const out = new THREE.Group();
+    out.userData.skipBatch = true;
+    for (const entry of byMat.values()) {
+      const merged = mergeGeometries(entry.geos, false);
+      for (const g of entry.geos) g.dispose();
+      if (!merged) continue;
+      const inst = new THREE.InstancedMesh(merged, entry.material, matrices.length);
+      inst.castShadow = castShadow;
+      inst.receiveShadow = receiveShadow;
+      for (let i = 0; i < matrices.length; i++) {
+        inst.setMatrixAt(i, matrices[i]);
+      }
+      inst.instanceMatrix.needsUpdate = true;
+      inst.computeBoundingSphere();
+      out.add(inst);
+    }
+    return out;
   }
 }
 

@@ -431,6 +431,8 @@ export default class Landmarks {
     // Overhead pedestrian bridge crossing central vertical avenue (x = 0, z = 25)
     this._group.add(this._buildPedestrianBridge(cityOffsetX + 0, cityOffsetZ + 25));
 
+    // Merge ~280 landmark sub-meshes into ~10 batched draw calls!
+    assets.batchStaticGroup(this._group, { quadrants: false });
     return this._group;
   }
 

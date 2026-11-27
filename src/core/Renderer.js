@@ -106,20 +106,22 @@ export class Renderer {
     this.canvas = canvas;
     canvas.id = 'game-canvas';
 
+    this.isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+
     /* ----------------------------- WebGL renderer ----------------------------- */
     this.webgl = new THREE.WebGLRenderer({
       canvas,
-      antialias: true,
+      antialias: !this.isMobile,
       powerPreference: 'high-performance',
       stencil: false,
       alpha: false,
     });
-    this.pixelRatioScale = 1;
-    this.qualityTier = -1; // forces setQualityTier(0) to apply the defaults
-    this.quality = 'high';
-    this.webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    this.pixelRatioScale = this.isMobile ? 0.72 : 1;
+    this.qualityTier = this.isMobile ? 1 : 0;
+    this.quality = this.isMobile ? 'medium' : 'high';
+    this.webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, this.isMobile ? 1.35 : 2));
     this.webgl.shadowMap.enabled = true;
-    this.webgl.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.webgl.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
     // ACES Filmic tone mapping + subtle exposure boost gives PBR asphalt,
     // corrugated zinc, glass towers, and Danfo paint a grounded real-world look.
@@ -128,14 +130,17 @@ export class Renderer {
 
     /* --------------------------------- Scene --------------------------------- */
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, 85, 420);
+    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 65 : 85, this.isMobile ? 270 : 420);
 
-    // PBR image-based lighting (IBL) so car paint, glass towers, windows and
-    // Lagos Lagoon catch realistic sky reflections instead of looking flat.
-    this._pmrem = new THREE.PMREMGenerator(this.webgl);
-    this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = this._envRT.texture;
-    this.scene.environmentIntensity = 0.55;
+    // PBR image-based lighting (IBL) on desktop; on mobile GPUs skip expensive
+    // HDR PMREM cube-map sampling per fragment and rely on crisp hemisphere +
+    // directional PBR lighting (cuts mobile fragment shader cost in half!).
+    if (!this.isMobile) {
+      this._pmrem = new THREE.PMREMGenerator(this.webgl);
+      this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
+      this.scene.environment = this._envRT.texture;
+      this.scene.environmentIntensity = 0.55;
+    }
 
     /* --------------------------------- Camera -------------------------------- */
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 4000);
@@ -185,13 +190,14 @@ export class Renderer {
 
     this.sunLight = new THREE.DirectionalLight(COLORS.sunHigh, 2.4);
     this.sunLight.castShadow = true;
-    this.sunLight.shadow.mapSize.set(2048, 2048);
+    const initShadowSize = this.isMobile ? 1024 : 2048;
+    this.sunLight.shadow.mapSize.set(initShadowSize, initShadowSize);
     this.sunLight.shadow.camera.near = 0.5;
-    this.sunLight.shadow.camera.far = 400;
-    this.sunLight.shadow.bias = -0.0005;
-    this.sunLight.shadow.normalBias = 0.035;
+    this.sunLight.shadow.camera.far = 360;
+    this.sunLight.shadow.bias = -0.0006;
+    this.sunLight.shadow.normalBias = 0.04;
     // Balanced frustum around the player keeps building & vehicle shadows crisp.
-    const shadowExtent = 60;
+    const shadowExtent = this.isMobile ? 42 : 60;
     this.sunLight.shadow.camera.left = -shadowExtent;
     this.sunLight.shadow.camera.right = shadowExtent;
     this.sunLight.shadow.camera.top = shadowExtent;
@@ -406,8 +412,8 @@ export class Renderer {
     this._fogColor.copy(this._horizonColor).lerp(this._tmpColor.setHex(COLORS.nightSkyTop), env.nightness * 0.35);
     fog.color.copy(this._fogColor);
     // Atmospheric Lagos tropical haze — lets landmarks stay visible on the horizon.
-    fog.near = 85;
-    fog.far = 420;
+    fog.near = this.isMobile ? 65 : 85;
+    fog.far = this.isMobile ? 270 : 420;
 
     // Scale IBL sky reflections with daylight so cars & glass dim realistically at night.
     this.scene.environmentIntensity = 0.16 + 0.54 * day + 0.20 * twilight;
@@ -443,7 +449,8 @@ export class Renderer {
     this.hemiLight.groundColor
       .setHex(COLORS.soilBounce)
       .lerp(this._tmpColor.setHex(COLORS.nightBounce), env.nightness);
-    this.hemiLight.intensity = 0.24 + 0.6 * day + 0.85 * twilight;
+    const mobileLift = this.isMobile ? 0.35 : 0;
+    this.hemiLight.intensity = 0.24 + mobileLift + 0.6 * day + 0.85 * twilight;
 
     /* -------------------------------- Moonlight ------------------------------- */
     this.moonLight.color.setHex(COLORS.moon);
@@ -470,7 +477,8 @@ export class Renderer {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
 
-    this.webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2) * (this.pixelRatioScale ?? 1));
+    const maxDpr = this.isMobile ? 1.5 : 2;
+    this.webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.pixelRatioScale ?? 1));
     this.webgl.setSize(width, height, false);
 
     this.camera.aspect = width / Math.max(height, 1);
