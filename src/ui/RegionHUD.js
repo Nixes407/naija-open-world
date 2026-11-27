@@ -12,6 +12,14 @@ import { getRegionAt, REGION_LIST } from '../world/LagosRegions.js';
  *   - First Class Region (Lekki Phase 1 / Victoria Island — SW)
  *   - Celebrities Region (Banana Island / Old Ikoyi — SE)
  */
+
+const QUADRANT_BY_ID = {
+  rural:       'NW · Mainland Outskirts',
+  ghetto:      'NE · Mainland Core',
+  first_class: 'SW · Lekki / VI',
+  celebrities: 'SE · Island Waterfront',
+};
+
 export default class RegionHUD {
   constructor(player) {
     this._player = player;
@@ -39,7 +47,7 @@ export default class RegionHUD {
       padding: '5px 11px',
       borderRadius: '999px',
       border: '1px solid rgba(255,215,0,0.45)',
-      background: 'rgba(10, 14, 24, 0.82)',
+      background: 'rgba(10, 14, 24, 0.84)',
       color: '#ffffff',
       fontFamily: 'system-ui, -apple-system, sans-serif',
       fontSize: '11px',
@@ -133,10 +141,13 @@ export default class RegionHUD {
     });
 
     for (const reg of REGION_LIST) {
+      const color = reg.accentColor || reg.badgeColor || '#FFD700';
+      const quad  = QUADRANT_BY_ID[reg.id] || reg.id.toUpperCase();
+
       const box = document.createElement('div');
       Object.assign(box.style, {
         borderRadius: '11px',
-        border: `1px solid ${reg.color}66`,
+        border: `1px solid ${color}66`,
         background: 'rgba(255,255,255,0.04)',
         padding: '11px 12px',
         display: 'flex',
@@ -144,33 +155,31 @@ export default class RegionHUD {
         gap: '6px',
       });
 
-      const rentText = `₦${(reg.housing.rentMin / 1000).toLocaleString()}K – ₦${reg.housing.rentMax >= 1_000_000 ? (reg.housing.rentMax / 1_000_000).toFixed(1) + 'M' : (reg.housing.rentMax / 1000) + 'K'}/yr`;
-      const buyText = `Buy: ₦${(reg.housing.buyMin / 1_000_000).toFixed(0)}M – ₦${reg.housing.buyMax >= 1_000_000_000 ? (reg.housing.buyMax / 1_000_000_000).toFixed(1) + 'B' : (reg.housing.buyMax / 1_000_000).toFixed(0) + 'M'}`;
-
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-          <span style="font-size:13px;font-weight:800;color:${reg.color}">${reg.shortName}</span>
-          <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:${reg.color}28;color:${reg.color};font-weight:700">${reg.quadrant}</span>
+          <span style="font-size:13px;font-weight:800;color:${color}">${reg.tier}</span>
+          <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:${color}28;color:${color};font-weight:700">${quad}</span>
         </div>
-        <div style="font-size:11px;font-weight:600;color:#dce6f7">${reg.realLagosArea}</div>
+        <div style="font-size:11.5px;font-weight:700;color:#dce6f7">${reg.name}</div>
         <div style="font-size:10.5px;line-height:1.45;color:#b4c3db">
-          <div><b>⚡ NEPA:</b> ${reg.power.band} (${reg.power.label})</div>
-          <div><b>💧 Water:</b> ${reg.water.label}</div>
-          <div><b>🛣️ Roads:</b> ${reg.roads.label}</div>
-          <div><b>🏠 Rent:</b> ${rentText} (${reg.housing.rentRule}) · ${buyText}</div>
-          <div><b>🗣️ NPCs:</b> ${reg.npc.vibe}</div>
+          <div><b>⚡ NEPA:</b> ${reg.power.band} (${reg.power.hoursPerDay} · ${reg.power.disco})</div>
+          <div><b>💧 Water:</b> ${reg.water.summary}</div>
+          <div><b>🛣️ Roads:</b> ${reg.roads.maintained}</div>
+          <div><b>🏠 Rent:</b> ${reg.housing.rentDisplay} · Buy: ${reg.housing.buyDisplay}</div>
+          <div style="opacity:0.85;font-size:10px">${reg.housing.paymentStyle}</div>
+          <div><b>🗣️ NPCs:</b> ${reg.npcs.behavior}</div>
         </div>
       `;
 
       const goBtn = document.createElement('button');
       goBtn.type = 'button';
-      goBtn.textContent = `Travel to ${reg.shortName} →`;
+      goBtn.textContent = `Travel to ${reg.tier} →`;
       Object.assign(goBtn.style, {
         marginTop: 'auto',
         padding: '7px 10px',
         borderRadius: '8px',
         border: 'none',
-        background: reg.color,
+        background: color,
         color: '#0b101b',
         fontWeight: '800',
         fontSize: '11.5px',
@@ -230,12 +239,13 @@ export default class RegionHUD {
     if (!force && reg.id === this._currentId) return reg;
     this._currentId = reg.id;
 
+    const color = reg.accentColor || reg.badgeColor || '#FFD700';
     if (this._pill) {
-      this._pill.style.borderColor = `${reg.color}aa`;
+      this._pill.style.borderColor = `${color}aa`;
       this._pill.innerHTML = `
-        <span style="width:8px;height:8px;border-radius:50%;background:${reg.color};display:inline-block;flex-shrink:0"></span>
-        <span><b>${reg.shortName}</b> · ${reg.realLagosArea}</span>
-        <span style="opacity:0.75">| ⚡ ${reg.power.band}</span>
+        <span style="width:8px;height:8px;border-radius:50%;background:${color};display:inline-block;flex-shrink:0"></span>
+        <span><b>${reg.shortLabel}</b></span>
+        <span style="opacity:0.78">| ⚡ ${reg.power.band}</span>
         <span style="padding:1px 6px;border-radius:6px;background:rgba(255,215,0,0.18);color:#FFD700;font-size:10px">REGIONS ▾</span>
       `;
     }

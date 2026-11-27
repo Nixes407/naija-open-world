@@ -254,7 +254,7 @@ export default class StreetFurniture {
     for (let r = 0; r < gridRows; r++) {
       for (let c = 0; c < gridCols; c++) {
         const reg = getRegionForCell(r, c, gridRows, gridCols);
-        if (!reg.power.overheadPoles) continue;
+        if (!reg.roads.hasOverheadWires) continue;
 
         const cx = offX + c * step;
         const cz = offZ + r * step;
@@ -385,7 +385,7 @@ export default class StreetFurniture {
     for (const m of this._estateBulbs) {
       m.emissiveIntensity = night * 2.2;
     }
-    const mult = regionPower ? regionPower.nightLightMultiplier : 1.0;
+    const mult = regionPower ? (regionPower.uptimeRatio ?? 1.0) : 1.0;
     for (const m of this._nepaBulbs) {
       m.emissiveIntensity = night * 1.8 * mult;
     }
