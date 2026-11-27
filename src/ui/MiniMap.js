@@ -150,9 +150,13 @@ export default class MiniMap {
         if (sx < -sw || sx > W + sw) return;
         if (sy < -sd || sy > H + sd) return;
 
-        ctx.fillStyle = b.h > 15
-          ? '#3a5a8a'  // tall building — blue
-          : '#2a4a3a'; // short building — green
+        const regColors = {
+          rural:       '#7cb342',
+          ghetto:      '#e67e22',
+          first_class: '#3498db',
+          celebrities: '#f1c40f',
+        };
+        ctx.fillStyle = regColors[b.region] || (b.h > 15 ? '#3a5a8a' : '#2a4a3a');
         ctx.fillRect(
           sx - sw / 2, sy - sd / 2, sw, sd
         );

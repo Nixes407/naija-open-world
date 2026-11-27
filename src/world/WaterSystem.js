@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
+import { LAGOS_MAP_CONFIG } from './LagosRegions.js';
 
 /**
  * WaterSystem.js
@@ -64,14 +65,13 @@ export default class WaterSystem {
 
   build(options = {}) {
     const {
-      width  = 700,
-      length = 340,
+      width  = 1400,
+      length = 420,
       x      = 0,
-      z      = 375,
     } = options;
 
-    // Position lagoon right behind the southern edge of the 8x8 city (z ~ +205)
-    const shoreZ = Math.max(206, z - length / 2);
+    // Lagos Lagoon shoreline starts cleanly south of the 12x12 city grid (z = 432)
+    const shoreZ = LAGOS_MAP_CONFIG.shoreZ;
     const lagoonCenterZ = shoreZ + length / 2;
 
     this._normalTex = this._createWaterNormalTexture();

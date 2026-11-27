@@ -620,14 +620,17 @@ export class CharacterController {
     }
 
     // Sync mesh & public position vector (feet sit at body.y - 0.90)
-    // Smoothly step visual height +0.09m when on a raised block sidewalk/courtyard
+    // Smoothly step visual height +0.09m when on a raised urban sidewalk/block
+    // (12x12 Lagos grid: step=68m, block=54m, road=14m, half=408m; Rural NW has flat dirt verges)
     const footY = this.body.position.y - 0.90;
-    const modX = ((((this.body.position.x + 200) % 50) + 50) % 50);
-    const modZ = ((((this.body.position.z + 200) % 50) + 50) % 50);
+    const isRuralNW = this.body.position.x < 0 && this.body.position.z < 0;
+    const modX = ((((this.body.position.x + 408) % 68) + 68) % 68);
+    const modZ = ((((this.body.position.z + 408) % 68) + 68) % 68);
     const onSidewalkBlock =
-      Math.abs(this.body.position.x) < 195 &&
-      Math.abs(this.body.position.z) < 195 &&
-      modX > 5 && modX < 45 && modZ > 5 && modZ < 45;
+      !isRuralNW &&
+      Math.abs(this.body.position.x) < 404 &&
+      Math.abs(this.body.position.z) < 404 &&
+      modX > 7 && modX < 61 && modZ > 7 && modZ < 61;
     const targetLift = onSidewalkBlock ? 0.09 : 0.0;
     this._curbLift = (this._curbLift ?? 0) + (targetLift - (this._curbLift ?? 0)) * Math.min(1, safeDt * 18);
 

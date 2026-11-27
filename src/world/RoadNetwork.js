@@ -1,249 +1,408 @@
 import * as THREE from 'three';
-import * as CANNON from 'cannon-es';
 import assets from '../core/AssetManager.js';
+import { mulberry32 } from '../core/Renderer.js';
+import { getRegionForCell, LAGOS_MAP_CONFIG } from './LagosRegions.js';
 
 /**
- * RoadNetwork.js
+ * RoadNetwork.js (4-Region Expanded 1,300m Lagos Road System)
  * ---------------------------------------------------------------------------
- * Builds realistic Lagos asphalt avenues, intersections with zebra crossings,
- * interlocking-paver raised sidewalks, painted yellow/black kerbs, and iconic
- * Lagos concrete roadside drainage gutters with concrete bridge slabs.
+ * Builds region-authentic Lagos roads & pavements across the 12x12 grid
+ * (54m blocks, 14m wide avenues -> 830m x 830m road network):
  *
- * Uses Poly Haven CC0 PBR textures (asphalt + concrete pavers) and instanced
- * road markings to stay sharp at high framerates on mobile devices.
+ *   - RURAL (Epe/Ibeju, NW):       Dusty red laterite earth tracks, sandy verges,
+ *                                  no painted markings, no concrete gutters
+ *   - GHETTO (Ajegunle/Mushin, NE): Cracked weathered asphalt, dark potholes,
+ *                                  open concrete drainage gutters + plank slabs
+ *   - FIRST CLASS (Lekki/VI, SW):  Smooth dark tarred roads, crisp zebra crossings,
+ *                                  yellow/black painted kerbs & paver sidewalks
+ *   - CELEBRITIES (Banana Island): Immaculate luxury estate charcoal boulevards,
+ *                                  pristine travertine stone kerbs & walkways
+ *
+ * All curbs are visual 9cm step-ups (no sharp vertical CANNON walls) so players
+ * walk smoothly between pavements and roads everywhere. Static meshes batch
+ * into 4 regional spatial quadrants for mobile 60fps frustum culling!
  */
 export default class RoadNetwork {
-  constructor(scene, world = null) {
-    this.scene  = scene;
-    this._world = world;
-    this._group = new THREE.Group();
+  constructor(scene, physicsWorld) {
+    this.scene   = scene;
+    this._world  = physicsWorld;
+    this._group  = new THREE.Group();
     this._group.name = 'roads';
     scene.add(this._group);
     this._bodies = [];
   }
 
-  _addPavementBody(px, py, pz, halfX, halfY, halfZ) {
-    if (!this._world) return null;
-    const shape = new CANNON.Box(new CANNON.Vec3(halfX, halfY, halfZ));
-    const body = new CANNON.Body({ mass: 0, type: CANNON.Body.STATIC });
-    body.addShape(shape);
-    body.position.set(px, py, pz);
-    this._world.addBody(body);
-    this._bodies.push(body);
-    return body;
-  }
-
-  _createKerbStripeTexture() {
+  _createKerbTexture() {
     const c = document.createElement('canvas');
     c.width = 256; c.height = 32;
     const ctx = c.getContext('2d');
-    for (let x = 0; x < 256; x += 64) {
-      ctx.fillStyle = '#e5b822'; // Lagos yellow kerb paint
-      ctx.fillRect(x, 0, 32, 32);
-      ctx.fillStyle = '#242629'; // Charcoal kerb stripe
-      ctx.fillRect(x + 32, 0, 32, 32);
+    for (let i = 0; i < 8; i++) {
+      ctx.fillStyle = i % 2 === 0 ? '#E8B923' : '#1E2022';
+      ctx.fillRect(i * 32, 0, 32, 32);
     }
-    // Slight tropical road grime along bottom
-    ctx.fillStyle = 'rgba(80, 62, 42, 0.35)';
-    ctx.fillRect(0, 22, 256, 10);
     const tex = new THREE.CanvasTexture(c);
-    tex.colorSpace = THREE.SRGBColorSpace;
     tex.wrapS = THREE.RepeatWrapping;
-    tex.wrapT = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
+    tex.repeat.set(8, 1);
+    tex.colorSpace = THREE.SRGBColorSpace;
     return tex;
   }
 
   build(options = {}) {
     const {
-      gridCols  = 8,
-      gridRows  = 8,
-      blockSize = 40,
-      roadWidth = 10,
+      gridCols  = LAGOS_MAP_CONFIG.gridCols,
+      gridRows  = LAGOS_MAP_CONFIG.gridRows,
+      blockSize = LAGOS_MAP_CONFIG.blockSize,
+      roadWidth = LAGOS_MAP_CONFIG.roadWidth,
     } = options;
 
-    const step   = blockSize + roadWidth;
-    const offX   = -(gridCols - 1) * step / 2;
-    const offZ   = -(gridRows - 1) * step / 2;
-    const totalW = gridCols * step + roadWidth;
-    const totalL = gridRows * step + roadWidth;
+    const rand = mulberry32(0x40AD51A6);
+    const step = blockSize + roadWidth;
+    const offX = -(gridCols - 1) * step / 2;
+    const offZ = -(gridRows - 1) * step / 2;
+    const halfCity = (gridCols * step + roadWidth) / 2;
 
-    // ── Shared PBR Materials ───────────────────────────────────────────────
-    const asphaltHMat = assets.createPBRMaterial('asphalt', {
-      color: '#6b6f75',
-      repeatX: Math.round(totalW / 8),
-      repeatY: 1.5,
-      roughness: 0.88,
-      metalness: 0.04,
-      normalScale: 0.9,
-      cacheKey: 'lagos_asphalt_h',
-    });
-
-    const asphaltVMat = assets.createPBRMaterial('asphalt', {
-      color: '#6b6f75',
-      repeatX: 1.5,
-      repeatY: Math.round(totalL / 8),
-      roughness: 0.88,
-      metalness: 0.04,
-      normalScale: 0.9,
-      cacheKey: 'lagos_asphalt_v',
-    });
-
-    const intersectionMat = assets.createPBRMaterial('asphalt', {
-      color: '#5f636a',
-      repeatX: 2,
-      repeatY: 2,
-      roughness: 0.86,
-      metalness: 0.04,
-      normalScale: 0.85,
-      cacheKey: 'lagos_asphalt_cross',
-    });
-
-    const paverBlockMat = assets.createPBRMaterial('pavers', {
-      color: '#b8aa96',
-      repeatX: Math.round(blockSize / 3),
+    // ── Region-Specific Road & Sidewalk Materials ──────────────────────────
+    const lateriteRoadMat = assets.createPBRMaterial('soil', {
+      color: '#a9683b',
+      repeatX: 4,
       repeatY: 1,
-      roughness: 0.92,
-      metalness: 0.02,
-      normalScale: 0.8,
-      cacheKey: 'lagos_paver_sidewalk',
+      roughness: 0.96,
+      normalScale: 0.9,
+      cacheKey: 'road_rural_laterite',
     });
 
-    const kerbTex = this._createKerbStripeTexture();
-    kerbTex.repeat.set(Math.round(blockSize / 4), 1);
-    const kerbMat = new THREE.MeshStandardMaterial({
-      map: kerbTex,
+    const ghettoAsphaltMat = assets.createPBRMaterial('asphalt', {
+      color: '#7e8082',
+      repeatX: 4,
+      repeatY: 1,
+      roughness: 0.94,
+      normalScale: 1.0,
+      cacheKey: 'road_ghetto_worn',
+    });
+
+    const firstClassAsphaltMat = assets.createPBRMaterial('asphalt', {
+      color: '#52565c',
+      repeatX: 4,
+      repeatY: 1,
+      roughness: 0.84,
+      normalScale: 0.72,
+      cacheKey: 'road_first_class',
+    });
+
+    const luxuryAsphaltMat = assets.createPBRMaterial('asphalt', {
+      color: '#3e434a',
+      repeatX: 4,
+      repeatY: 1,
+      roughness: 0.76,
+      normalScale: 0.52,
+      cacheKey: 'road_celebrity_luxury',
+    });
+
+    const highwayMat = assets.createPBRMaterial('asphalt', {
+      color: '#4c5056',
+      repeatX: 55,
+      repeatY: 1,
       roughness: 0.85,
-      metalness: 0.05,
+      normalScale: 0.75,
+      cacheKey: 'road_central_highway',
     });
 
-    const gutterMat = new THREE.MeshStandardMaterial({
-      color: '#2c2925',
+    const ghettoPaverMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#a3998b',
+      repeatX: 4,
+      repeatY: 1,
       roughness: 0.95,
-      metalness: 0.02,
+      normalScale: 0.85,
+      cacheKey: 'sidewalk_ghetto',
     });
 
+    const firstClassPaverMat = assets.createPBRMaterial('pavers', {
+      color: '#bfb39f',
+      repeatX: 5,
+      repeatY: 1,
+      roughness: 0.88,
+      normalScale: 0.7,
+      cacheKey: 'sidewalk_first_class',
+    });
+
+    const luxuryStoneWalkMat = assets.createPBRMaterial('pavers', {
+      color: '#ddd7cb',
+      repeatX: 5,
+      repeatY: 1,
+      roughness: 0.76,
+      normalScale: 0.45,
+      cacheKey: 'sidewalk_luxury',
+    });
+
+    const kerbMat = new THREE.MeshStandardMaterial({
+      map: this._createKerbTexture(),
+      roughness: 0.78,
+    });
+    const luxuryKerbMat = new THREE.MeshStandardMaterial({
+      color: '#e6e1d6',
+      roughness: 0.65,
+    });
+    const gutterMat = new THREE.MeshStandardMaterial({
+      color: '#2b2d2f',
+      roughness: 0.95,
+    });
     const slabMat = assets.createPBRMaterial('concrete_wall', {
-      color: '#9e9589',
+      color: '#aba396',
       repeatX: 1,
       repeatY: 1,
       roughness: 0.92,
-      normalScale: 0.6,
       cacheKey: 'lagos_gutter_slab',
     });
-
-    const yellowLineMat = new THREE.MeshStandardMaterial({
-      color: '#f2c12e',
-      roughness: 0.72,
-      metalness: 0.02,
+    const potholeMat = new THREE.MeshStandardMaterial({
+      color: '#241f1c',
+      roughness: 0.98,
     });
+    const yellowLineMat = new THREE.MeshStandardMaterial({ color: '#E8B923', roughness: 0.82 });
+    const whitePaintMat = new THREE.MeshStandardMaterial({ color: '#EAEAEA', roughness: 0.84 });
 
-    const whitePaintMat = new THREE.MeshStandardMaterial({
-      color: '#e6e4dc',
-      roughness: 0.78,
-      metalness: 0.02,
-    });
+    const roadMatForRegion = (regId) => {
+      if (regId === 'rural') return lateriteRoadMat;
+      if (regId === 'ghetto') return ghettoAsphaltMat;
+      if (regId === 'first_class') return firstClassAsphaltMat;
+      return luxuryAsphaltMat;
+    };
 
-    // ── Main Asphalt Ribbons (Horizontal + Vertical) ───────────────────────
-    const hRoadGeo = new THREE.PlaneGeometry(totalW, roadWidth);
-    hRoadGeo.rotateX(-Math.PI / 2);
-    for (let r = 0; r <= gridRows; r++) {
-      const z = offZ - roadWidth / 2 - blockSize / 2 + r * step;
-      const road = new THREE.Mesh(hRoadGeo, asphaltHMat);
-      road.position.set(0, 0.012, z);
-      road.receiveShadow = true;
-      this._group.add(road);
-    }
+    // ── 2 Cross-Lagos Spine Expressways dividing the 4 Regions (x=0 & z=0) ─
+    const spineH = new THREE.Mesh(new THREE.PlaneGeometry(halfCity * 2, roadWidth), highwayMat);
+    spineH.rotation.x = -Math.PI / 2;
+    spineH.position.set(0, 0.022, 0);
+    spineH.receiveShadow = true;
+    this._group.add(spineH);
 
-    const vRoadGeo = new THREE.PlaneGeometry(roadWidth, totalL);
-    vRoadGeo.rotateX(-Math.PI / 2);
-    for (let c = 0; c <= gridCols; c++) {
-      const x = offX - roadWidth / 2 - blockSize / 2 + c * step;
-      const road = new THREE.Mesh(vRoadGeo, asphaltVMat);
-      road.position.set(x, 0.016, 0);
-      road.receiveShadow = true;
-      this._group.add(road);
-    }
+    const spineV = new THREE.Mesh(new THREE.PlaneGeometry(roadWidth, halfCity * 2), highwayMat);
+    spineV.rotation.x = -Math.PI / 2;
+    spineV.position.set(0, 0.023, 0);
+    spineV.receiveShadow = true;
+    this._group.add(spineV);
 
-    // ── Clean Intersection Asphalt Pads + Zebra Crossings ──────────────────
-    const interGeo = new THREE.PlaneGeometry(roadWidth + 0.4, roadWidth + 0.4);
+    // ── Per-Region Street Segments & Intersections ─────────────────────────
+    const segHGeo = new THREE.PlaneGeometry(step, roadWidth);
+    segHGeo.rotateX(-Math.PI / 2);
+    const segVGeo = new THREE.PlaneGeometry(roadWidth, step);
+    segVGeo.rotateX(-Math.PI / 2);
+    const interGeo = new THREE.PlaneGeometry(roadWidth + 0.5, roadWidth + 0.5);
     interGeo.rotateX(-Math.PI / 2);
 
+    const dashMatrices = [];
     const zebraMatrices = [];
+    const slabMatrices = [];
+    const potholeMatrices = [];
     const dummy = new THREE.Object3D();
 
+    // Horizontal road segments between block rows
+    for (let r = 0; r <= gridRows; r++) {
+      const z = offZ - roadWidth / 2 - blockSize / 2 + r * step;
+      if (Math.abs(z) < 1) continue; // handled by central E-W expressway
+      const rowIdx = Math.min(gridRows - 1, Math.max(0, r === gridRows ? gridRows - 1 : r));
+      for (let c = 0; c < gridCols; c++) {
+        const cx = offX + c * step;
+        const reg = getRegionForCell(rowIdx, c, gridRows, gridCols);
+        const seg = new THREE.Mesh(segHGeo, roadMatForRegion(reg.id));
+        seg.position.set(cx, 0.015, z);
+        seg.receiveShadow = true;
+        this._group.add(seg);
+
+        // Dashed center markings (skipped in unpaved Rural Epe!)
+        if (reg.roads.hasMarkings) {
+          for (let dx = -blockSize / 2 + 5; dx <= blockSize / 2 - 5; dx += 8) {
+            dummy.position.set(cx + dx, 0.028, z);
+            dummy.rotation.set(0, 0, 0);
+            dummy.scale.set(3.5, 1, 0.18);
+            dummy.updateMatrix();
+            dashMatrices.push(dummy.matrix.clone());
+          }
+        }
+
+        // Authentic weathered potholes ONLY on Ghetto (Ajegunle/Mushin) roads!
+        if (reg.roads.hasPotholes && rand() < 0.65) {
+          for (let p = 0; p < 2; p++) {
+            dummy.position.set(cx + (rand() - 0.5) * 32, 0.026, z + (rand() - 0.5) * 8);
+            dummy.rotation.set(0, rand() * Math.PI, 0);
+            dummy.scale.set(0.9 + rand() * 1.1, 1, 0.7 + rand() * 0.9);
+            dummy.updateMatrix();
+            potholeMatrices.push(dummy.matrix.clone());
+          }
+        }
+      }
+    }
+
+    // Vertical road segments between block columns
+    for (let c = 0; c <= gridCols; c++) {
+      const x = offX - roadWidth / 2 - blockSize / 2 + c * step;
+      if (Math.abs(x) < 1) continue; // handled by central N-S spine
+      const colIdx = Math.min(gridCols - 1, Math.max(0, c === gridCols ? gridCols - 1 : c));
+      for (let r = 0; r < gridRows; r++) {
+        const cz = offZ + r * step;
+        const reg = getRegionForCell(r, colIdx, gridRows, gridCols);
+        const seg = new THREE.Mesh(segVGeo, roadMatForRegion(reg.id));
+        seg.position.set(x, 0.017, cz);
+        seg.receiveShadow = true;
+        this._group.add(seg);
+
+        if (reg.roads.hasMarkings) {
+          for (let dz = -blockSize / 2 + 5; dz <= blockSize / 2 - 5; dz += 8) {
+            dummy.position.set(x, 0.028, cz + dz);
+            dummy.rotation.set(0, Math.PI / 2, 0);
+            dummy.scale.set(3.5, 1, 0.18);
+            dummy.updateMatrix();
+            dashMatrices.push(dummy.matrix.clone());
+          }
+        }
+
+        if (reg.roads.hasPotholes && rand() < 0.55) {
+          dummy.position.set(x + (rand() - 0.5) * 8, 0.026, cz + (rand() - 0.5) * 32);
+          dummy.rotation.set(0, rand() * Math.PI, 0);
+          dummy.scale.set(0.9 + rand() * 1.1, 1, 0.7 + rand() * 0.9);
+          dummy.updateMatrix();
+          potholeMatrices.push(dummy.matrix.clone());
+        }
+      }
+    }
+
+    // Intersections + Zebra Crossings (First Class, Celebrities & Spine Expressways)
     for (let r = 0; r <= gridRows; r++) {
       for (let c = 0; c <= gridCols; c++) {
         const x = offX - roadWidth / 2 - blockSize / 2 + c * step;
         const z = offZ - roadWidth / 2 - blockSize / 2 + r * step;
-
-        const pad = new THREE.Mesh(interGeo, intersectionMat);
-        pad.position.set(x, 0.022, z);
+        const reg = getRegionForCell(
+          Math.min(gridRows - 1, r),
+          Math.min(gridCols - 1, c),
+          gridRows, gridCols
+        );
+        const onSpine = Math.abs(x) < 1 || Math.abs(z) < 1;
+        const padMat = onSpine ? firstClassAsphaltMat : roadMatForRegion(reg.id);
+        const pad = new THREE.Mesh(interGeo, padMat);
+        pad.position.set(x, 0.024, z);
         pad.receiveShadow = true;
         this._group.add(pad);
 
-        // Zebra crosswalk stripes on interior road approaches
-        const stripeOffsets = [-3.0, -1.8, -0.6, 0.6, 1.8, 3.0];
-        const edgeDist = roadWidth / 2 + 1.3;
-        if (c < gridCols) {
-          for (const s of stripeOffsets) {
-            dummy.position.set(x + edgeDist, 0.028, z + s);
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(2.0, 1, 0.55);
-            dummy.updateMatrix();
-            zebraMatrices.push(dummy.matrix.clone());
+        if (reg.roads.hasKerbs || onSpine) {
+          const stripes = [-4.0, -2.4, -0.8, 0.8, 2.4, 4.0];
+          const edgeDist = roadWidth / 2 + 1.5;
+          if (c < gridCols) {
+            for (const s of stripes) {
+              dummy.position.set(x + edgeDist, 0.030, z + s);
+              dummy.rotation.set(0, 0, 0);
+              dummy.scale.set(2.2, 1, 0.6);
+              dummy.updateMatrix();
+              zebraMatrices.push(dummy.matrix.clone());
+            }
           }
-        }
-        if (r < gridRows) {
-          for (const s of stripeOffsets) {
-            dummy.position.set(x + s, 0.028, z + edgeDist);
-            dummy.rotation.set(0, Math.PI / 2, 0);
-            dummy.scale.set(2.0, 1, 0.55);
-            dummy.updateMatrix();
-            zebraMatrices.push(dummy.matrix.clone());
+          if (r < gridRows) {
+            for (const s of stripes) {
+              dummy.position.set(x + s, 0.030, z + edgeDist);
+              dummy.rotation.set(0, Math.PI / 2, 0);
+              dummy.scale.set(2.2, 1, 0.6);
+              dummy.updateMatrix();
+              zebraMatrices.push(dummy.matrix.clone());
+            }
           }
         }
       }
     }
 
-    // ── Instanced Dashed Center Lines + Edge Lines ─────────────────────────
-    const dashMatrices = [];
-    const dashLen = 3.2;
-    const dashStep = 6.5;
+    // ── Block Sidewalks, Kerbs & Ghetto Open Drainage Gutters ──────────────
+    // Visual 9cm step-ups (no sharp vertical blocking walls!)
+    const paveH = 0.09;
+    const paveW = 2.4;
+    const kerbW = 0.24;
+    const gutterW = 0.52;
+    const sideLen = blockSize - 0.6;
 
-    // Horizontal segment dashes between intersections
-    for (let r = 0; r <= gridRows; r++) {
-      const z = offZ - roadWidth / 2 - blockSize / 2 + r * step;
+    const paveHGeo = new THREE.BoxGeometry(sideLen, paveH, paveW);
+    const paveVGeo = new THREE.BoxGeometry(paveW, paveH, sideLen - paveW * 2);
+    const kerbHGeo = new THREE.BoxGeometry(sideLen, paveH + 0.01, kerbW);
+    const kerbVGeo = new THREE.BoxGeometry(kerbW, paveH + 0.01, sideLen);
+    const gutterHGeo = new THREE.BoxGeometry(sideLen, 0.05, gutterW);
+    const gutterVGeo = new THREE.BoxGeometry(gutterW, 0.05, sideLen);
+
+    for (let r = 0; r < gridRows; r++) {
       for (let c = 0; c < gridCols; c++) {
-        const segCenterX = offX + c * step;
-        const startX = segCenterX - blockSize / 2 + 4;
-        const endX = segCenterX + blockSize / 2 - 4;
-        for (let dx = startX; dx <= endX; dx += dashStep) {
-          dummy.position.set(dx, 0.028, z);
-          dummy.rotation.set(0, 0, 0);
-          dummy.scale.set(dashLen, 1, 0.16);
-          dummy.updateMatrix();
-          dashMatrices.push(dummy.matrix.clone());
+        const cx = offX + c * step;
+        const cz = offZ + r * step;
+        const reg = getRegionForCell(r, c, gridRows, gridCols);
+
+        // Rural Epe has natural dusty laterite verges (no urban concrete sidewalks!)
+        if (reg.id === 'rural') continue;
+
+        const walkMat = reg.id === 'ghetto'
+          ? ghettoPaverMat
+          : reg.id === 'first_class'
+            ? firstClassPaverMat
+            : luxuryStoneWalkMat;
+        const kMat = reg.id === 'celebrities' ? luxuryKerbMat : kerbMat;
+        const edge = blockSize / 2;
+
+        // North & South sidewalks
+        for (const sign of [-1, 1]) {
+          const pz = cz + sign * (edge - paveW / 2);
+          const pave = new THREE.Mesh(paveHGeo, walkMat);
+          pave.position.set(cx, paveH / 2, pz);
+          pave.receiveShadow = true;
+          this._group.add(pave);
+
+          if (reg.roads.hasKerbs) {
+            const kerb = new THREE.Mesh(kerbHGeo, kMat);
+            kerb.position.set(cx, paveH / 2, cz + sign * (edge - kerbW / 2));
+            kerb.receiveShadow = true;
+            this._group.add(kerb);
+          }
+
+          // Open Lagos concrete drainage gutters + crossing slabs in Ghetto!
+          if (reg.roads.hasGutters) {
+            const gutter = new THREE.Mesh(gutterHGeo, gutterMat);
+            gutter.position.set(cx, 0.025, cz + sign * (edge + gutterW / 2));
+            this._group.add(gutter);
+
+            for (const bx of [-12, 0, 12]) {
+              dummy.position.set(cx + bx, 0.08, cz + sign * (edge + gutterW / 2));
+              dummy.rotation.set(0, 0, 0);
+              dummy.scale.set(2.8, 0.10, gutterW + 0.35);
+              dummy.updateMatrix();
+              slabMatrices.push(dummy.matrix.clone());
+            }
+          }
+        }
+
+        // East & West sidewalks
+        for (const sign of [-1, 1]) {
+          const px = cx + sign * (edge - paveW / 2);
+          const pave = new THREE.Mesh(paveVGeo, walkMat);
+          pave.position.set(px, paveH / 2, cz);
+          pave.receiveShadow = true;
+          this._group.add(pave);
+
+          if (reg.roads.hasKerbs) {
+            const kerb = new THREE.Mesh(kerbVGeo, kMat);
+            kerb.position.set(cx + sign * (edge - kerbW / 2), paveH / 2, cz);
+            kerb.receiveShadow = true;
+            this._group.add(kerb);
+          }
+
+          if (reg.roads.hasGutters) {
+            const gutter = new THREE.Mesh(gutterVGeo, gutterMat);
+            gutter.position.set(cx + sign * (edge + gutterW / 2), 0.025, cz);
+            this._group.add(gutter);
+
+            for (const bz of [-12, 12]) {
+              dummy.position.set(cx + sign * (edge + gutterW / 2), 0.08, cz + bz);
+              dummy.rotation.set(0, Math.PI / 2, 0);
+              dummy.scale.set(2.8, 0.10, gutterW + 0.35);
+              dummy.updateMatrix();
+              slabMatrices.push(dummy.matrix.clone());
+            }
+          }
         }
       }
     }
 
-    // Vertical segment dashes between intersections
-    for (let c = 0; c <= gridCols; c++) {
-      const x = offX - roadWidth / 2 - blockSize / 2 + c * step;
-      for (let r = 0; r < gridRows; r++) {
-        const segCenterZ = offZ + r * step;
-        const startZ = segCenterZ - blockSize / 2 + 4;
-        const endZ = segCenterZ + blockSize / 2 - 4;
-        for (let dz = startZ; dz <= endZ; dz += dashStep) {
-          dummy.position.set(x, 0.028, dz);
-          dummy.rotation.set(0, Math.PI / 2, 0);
-          dummy.scale.set(dashLen, 1, 0.16);
-          dummy.updateMatrix();
-          dashMatrices.push(dummy.matrix.clone());
-        }
-      }
-    }
-
+    // ── Emit Instanced Markings, Slabs & Ghetto Potholes ───────────────────
     const markGeo = new THREE.PlaneGeometry(1, 1);
     markGeo.rotateX(-Math.PI / 2);
 
@@ -251,7 +410,6 @@ export default class RoadNetwork {
       const dashInst = new THREE.InstancedMesh(markGeo, yellowLineMat, dashMatrices.length);
       dashMatrices.forEach((m, i) => dashInst.setMatrixAt(i, m));
       dashInst.instanceMatrix.needsUpdate = true;
-      dashInst.receiveShadow = true;
       this._group.add(dashInst);
     }
 
@@ -259,95 +417,16 @@ export default class RoadNetwork {
       const zebraInst = new THREE.InstancedMesh(markGeo, whitePaintMat, zebraMatrices.length);
       zebraMatrices.forEach((m, i) => zebraInst.setMatrixAt(i, m));
       zebraInst.instanceMatrix.needsUpdate = true;
-      zebraInst.receiveShadow = true;
       this._group.add(zebraInst);
     }
 
-    // ── Block Perimeter Sidewalks, Painted Kerbs & Lagos Drainage Gutters ─
-    // Built cleanly around each city block (never blocking intersections!).
-    // No sharp vertical-wall CANNON boxes so the player walks freely between
-    // sidewalks and roadways without getting trapped on curbs.
-    const paveH = 0.09;
-    const paveW = 2.0;
-    const kerbW = 0.22;
-    const gutterW = 0.48;
-    const sideLen = blockSize - 0.6;
-
-    const paveHGeo = new THREE.BoxGeometry(sideLen, paveH, paveW);
-    const paveVGeo = new THREE.BoxGeometry(paveW, paveH, sideLen - paveW * 2);
-    const kerbHGeo = new THREE.BoxGeometry(sideLen, paveH + 0.01, kerbW);
-    const kerbVGeo = new THREE.BoxGeometry(kerbW, paveH + 0.01, sideLen - paveW * 2);
-    const gutterHGeo = new THREE.BoxGeometry(sideLen, 0.05, gutterW);
-    const gutterVGeo = new THREE.BoxGeometry(gutterW, 0.05, sideLen - paveW * 2);
-
-    const slabMatrices = [];
-
-    for (let r = 0; r < gridRows; r++) {
-      for (let c = 0; c < gridCols; c++) {
-        const cx = offX + c * step;
-        const cz = offZ + r * step;
-        const edge = blockSize / 2;
-
-        // Top & Bottom sidewalks (along X)
-        for (const sign of [-1, 1]) {
-          const pz = cz + sign * (edge - paveW / 2);
-          const pave = new THREE.Mesh(paveHGeo, paverBlockMat);
-          pave.position.set(cx, paveH / 2, pz);
-          pave.receiveShadow = true;
-          this._group.add(pave);
-
-          // Yellow/black painted kerb facing road
-          const kerb = new THREE.Mesh(kerbHGeo, kerbMat);
-          kerb.position.set(cx, paveH / 2, cz + sign * (edge - kerbW / 2));
-          kerb.receiveShadow = true;
-          this._group.add(kerb);
-
-          // Concrete drainage gutter tucked beside kerb on road side
-          const gutter = new THREE.Mesh(gutterHGeo, gutterMat);
-          gutter.position.set(cx, 0.025, cz + sign * (edge + gutterW / 2));
-          gutter.receiveShadow = true;
-          this._group.add(gutter);
-
-          // Concrete bridge slabs spanning gutter at shop/compound entrances
-          for (const bx of [-10, 0, 10]) {
-            dummy.position.set(cx + bx, 0.09, cz + sign * (edge + gutterW / 2));
-            dummy.rotation.set(0, 0, 0);
-            dummy.scale.set(2.4, 0.12, gutterW + 0.35);
-            dummy.updateMatrix();
-            slabMatrices.push(dummy.matrix.clone());
-          }
-
-          // Static physics collider for raised sidewalk
-          // Visually steppable curb — intentionally no sharp blocking side-wall body
-        }
-
-        // Left & Right sidewalks (along Z)
-        for (const sign of [-1, 1]) {
-          const px = cx + sign * (edge - paveW / 2);
-          const pave = new THREE.Mesh(paveVGeo, paverBlockMat);
-          pave.position.set(px, paveH / 2, cz);
-          pave.receiveShadow = true;
-          this._group.add(pave);
-
-          const kerb = new THREE.Mesh(kerbVGeo, kerbMat);
-          kerb.position.set(cx + sign * (edge - kerbW / 2), paveH / 2, cz);
-          kerb.receiveShadow = true;
-          this._group.add(kerb);
-
-          const gutter = new THREE.Mesh(gutterVGeo, gutterMat);
-          gutter.position.set(cx + sign * (edge + gutterW / 2), 0.025, cz);
-          gutter.receiveShadow = true;
-          this._group.add(gutter);
-
-          for (const bz of [-8, 8]) {
-            dummy.position.set(cx + sign * (edge + gutterW / 2), 0.09, cz + bz);
-            dummy.rotation.set(0, Math.PI / 2, 0);
-            dummy.scale.set(2.4, 0.12, gutterW + 0.35);
-            dummy.updateMatrix();
-            slabMatrices.push(dummy.matrix.clone());
-          }
-        }
-      }
+    if (potholeMatrices.length > 0) {
+      const holeGeo = new THREE.CircleGeometry(0.9, 8);
+      holeGeo.rotateX(-Math.PI / 2);
+      const holeInst = new THREE.InstancedMesh(holeGeo, potholeMat, potholeMatrices.length);
+      potholeMatrices.forEach((m, i) => holeInst.setMatrixAt(i, m));
+      holeInst.instanceMatrix.needsUpdate = true;
+      this._group.add(holeInst);
     }
 
     if (slabMatrices.length > 0) {
@@ -355,22 +434,15 @@ export default class RoadNetwork {
       const slabInst = new THREE.InstancedMesh(slabGeo, slabMat, slabMatrices.length);
       slabMatrices.forEach((m, i) => slabInst.setMatrixAt(i, m));
       slabInst.instanceMatrix.needsUpdate = true;
-      slabInst.castShadow = false;
-      slabInst.receiveShadow = true;
       this._group.add(slabInst);
     }
 
-    // Batch ~860 static road/sidewalk/kerb/gutter meshes into ~10 draw calls!
-    assets.batchStaticGroup(this._group, { quadrants: false });
-
+    // Batch all static roads/sidewalks/kerbs into 4 regional quadrants for mobile 60fps!
+    assets.batchStaticGroup(this._group, { quadrants: true, cellSize: 430 });
     return this._group;
   }
 
   dispose() {
-    if (this._world) {
-      this._bodies.forEach(b => this._world.removeBody(b));
-      this._bodies = [];
-    }
     this.scene.remove(this._group);
   }
 }

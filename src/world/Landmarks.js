@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
+import { LANDMARK_POSITIONS } from './LagosRegions.js';
 
 /**
  * Landmarks.js
@@ -353,8 +354,10 @@ export default class Landmarks {
 
   _buildPedestrianBridge(x, z) {
     const group = new THREE.Group();
-    const span = 14.5;
-    const h = 5.6;
+    // Spans cleanly over the 14m wide central Lagos expressway!
+    // Columns stand strictly ON the sidewalks at x = +-9.2m (clear of road!)
+    const span = 19.6;
+    const h = 5.8;
 
     const steelMat = new THREE.MeshStandardMaterial({
       color: '#2c3e50',
@@ -366,37 +369,34 @@ export default class Landmarks {
       repeatX: 4,
       repeatY: 1,
       roughness: 0.9,
+      cacheKey: 'ped_bridge_deck',
     });
 
-    // Bridge walkway deck
     const deck = new THREE.Mesh(new THREE.BoxGeometry(span, 0.45, 2.8), deckMat);
     deck.position.y = h;
     deck.castShadow = true;
     group.add(deck);
 
-    // Steel truss side guardrails
     for (const rz of [-1.35, 1.35]) {
       const topBar = new THREE.Mesh(new THREE.BoxGeometry(span, 0.14, 0.14), steelMat);
       topBar.position.set(0, h + 1.35, rz);
       group.add(topBar);
-      for (let tx = -span / 2; tx <= span / 2; tx += 1.6) {
+      for (let tx = -span / 2; tx <= span / 2; tx += 1.8) {
         const strut = new THREE.Mesh(new THREE.BoxGeometry(0.1, 1.35, 0.1), steelMat);
         strut.position.set(tx, h + 0.7, rz);
         group.add(strut);
       }
     }
 
-    // Support columns on both sidewalks
-    for (const sx of [-span / 2 + 0.6, span / 2 - 0.6]) {
+    // Columns safely outside the 14m road (at x = +-9.2m)
+    for (const sx of [-9.2, 9.2]) {
       for (const sz of [-1.1, 1.1]) {
         const col = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, h, 8), steelMat);
         col.position.set(sx, h / 2, sz);
-        col.castShadow = true;
         group.add(col);
       }
     }
 
-    // Iconic green LAGOS STATE overhead banner on both faces
     const bannerTex = assets.createSignBoardTexture(
       'LAGOS STATE — EKO O NI BAJE',
       'USE THE PEDESTRIAN BRIDGE  •  DRIVE SAFELY  •  LASTMA',
@@ -411,7 +411,7 @@ export default class Landmarks {
     });
     assets.registerNepaMaterial(bannerMat, { maxIntensity: 0.75, generatorBacked: false });
     for (const bz of [-1.46, 1.46]) {
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(10.5, 1.35, 0.1), bannerMat);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(12.5, 1.35, 0.1), bannerMat);
       sign.position.set(0, h + 0.7, bz);
       sign.rotation.y = bz > 0 ? 0 : Math.PI;
       group.add(sign);
@@ -425,13 +425,13 @@ export default class Landmarks {
   build(options = {}) {
     const { cityOffsetX = 0, cityOffsetZ = 0 } = options;
 
-    this._group.add(this._buildNECOMHouse(cityOffsetX + 220, cityOffsetZ + 0));
-    this._group.add(this._buildNationalTheatre(cityOffsetX - 220, cityOffsetZ + 0));
-    this._group.add(this._buildLekkiBridge(cityOffsetX + 0, cityOffsetZ + 220));
-    // Overhead pedestrian bridge crossing central vertical avenue (x = 0, z = 25)
-    this._group.add(this._buildPedestrianBridge(cityOffsetX + 0, cityOffsetZ + 25));
+    // All landmarks are placed >= 35m CLEAR of every road & city block!
+    const { necomHouse, nationalTheatre, lekkiBridge, pedestrianBridge } = LANDMARK_POSITIONS;
+    this._group.add(this._buildNECOMHouse(cityOffsetX + necomHouse.x, cityOffsetZ + necomHouse.z));
+    this._group.add(this._buildNationalTheatre(cityOffsetX + nationalTheatre.x, cityOffsetZ + nationalTheatre.z));
+    this._group.add(this._buildLekkiBridge(cityOffsetX + lekkiBridge.x, cityOffsetZ + lekkiBridge.z));
+    this._group.add(this._buildPedestrianBridge(cityOffsetX + pedestrianBridge.x, cityOffsetZ + pedestrianBridge.z));
 
-    // Merge ~280 landmark sub-meshes into ~10 batched draw calls!
     assets.batchStaticGroup(this._group, { quadrants: false });
     return this._group;
   }

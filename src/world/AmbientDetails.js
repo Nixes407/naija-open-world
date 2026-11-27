@@ -2,19 +2,21 @@ import * as THREE from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import assets from '../core/AssetManager.js';
 import { mulberry32 } from '../core/Renderer.js';
+import { getRegionForCell, LAGOS_MAP_CONFIG } from './LagosRegions.js';
 
 /**
- * AmbientDetails.js (Mobile-Optimized Instanced Trees & Pooled Lagos Fleet)
+ * AmbientDetails.js (4-Region 1,300m Lagos Vegetation & Authentic Fleet)
  * ---------------------------------------------------------------------------
- * Real-world tropical Lagos vegetation & authentic parked Lagos vehicles:
- *   - ALL ~100 Sculpted Coconut Palm Trees rendered in just 2 InstancedMesh
- *     draw calls (curved ringed trunk + 10 drooping tropical fronds!)
- *   - ALL ~60 Multi-Branched Mango / Shade Trees rendered in just 2
- *     InstancedMesh draw calls (branched timber trunk + multi-lobe canopy!)
- *   - Curated authentic parked Lagos vehicles (Kenney CC0 GLB Danfos with
- *     double black stripes & roof racks, Blue BRT, NPF Police cruisers,
- *     Lekki Luxury SUVs, Lagos Taxis, plus batched Keke Napep & Okada!)
- *     registered in `this.parkedVehicles` for Milestone 2 driving.
+ * Real-world tropical Lagos vegetation & region-authentic parked vehicles:
+ *   - ALL sculpted Coconut Palm Trees rendered in just 2 InstancedMesh calls
+ *   - ALL multi-branched Mango / Shade Trees rendered in just 2 InstancedMesh calls
+ *   - Curated region-authentic Kenney CC0 GLB vehicles + batched Keke Napep
+ *     & Okada motorcycles:
+ *       • RURAL (Epe/Ibeju):        Dense wild palms & mango groves, Okadas & battered Danfo
+ *       • GHETTO (Ajegunle/Mushin): Sparse palms, Danfos, Keke Napeps, Okadas, Yellow Cabs
+ *                                   + full Oshodi Motor Park bay (r=4, c=7)
+ *       • FIRST CLASS (Lekki/VI):   Avenue palms, Lekki SUVs, Sedans, Blue BRT, NPF cruisers
+ *       • CELEBRITIES (Banana Isl): Grand manicured Royal Palm rows, executive SUVs & sports coupes
  */
 export default class AmbientDetails {
   constructor(scene) {
@@ -31,35 +33,15 @@ export default class AmbientDetails {
     if (this._mats) return this._mats;
 
     const barkMat = assets.createPBRMaterial('wood', {
-      color: '#6e533c',
-      repeatX: 1,
-      repeatY: 3,
-      roughness: 0.94,
-      normalScale: 0.85,
-      cacheKey: 'lagos_tree_bark',
+      color: '#6e533c', repeatX: 1, repeatY: 3, roughness: 0.94, normalScale: 0.85, cacheKey: 'lagos_tree_bark',
     });
-
     const palmTrunkMat = assets.createPBRMaterial('wood', {
-      color: '#846b51',
-      repeatX: 1,
-      repeatY: 5,
-      roughness: 0.9,
-      normalScale: 0.85,
-      cacheKey: 'lagos_palm_trunk',
+      color: '#846b51', repeatX: 1, repeatY: 5, roughness: 0.9, normalScale: 0.85, cacheKey: 'lagos_palm_trunk',
     });
-
     const frondMat = new THREE.MeshStandardMaterial({
-      color: '#2e6b2a',
-      roughness: 0.72,
-      metalness: 0.02,
-      side: THREE.DoubleSide,
+      color: '#2e6b2a', roughness: 0.72, metalness: 0.02, side: THREE.DoubleSide,
     });
-
-    const canopyMat = new THREE.MeshStandardMaterial({
-      color: '#2b6626',
-      roughness: 0.84,
-    });
-
+    const canopyMat = new THREE.MeshStandardMaterial({ color: '#2b6626', roughness: 0.84 });
     const rubberMat = new THREE.MeshStandardMaterial({ color: '#191b1e', roughness: 0.9 });
     const chromeMat = new THREE.MeshStandardMaterial({ color: '#ced5dc', roughness: 0.22, metalness: 0.88 });
     const glassMat  = new THREE.MeshStandardMaterial({ color: '#9ec5d8', roughness: 0.12, metalness: 0.35, transparent: true, opacity: 0.55 });
@@ -70,10 +52,7 @@ export default class AmbientDetails {
     );
 
     const headlightMat = new THREE.MeshStandardMaterial({
-      color: '#fffce8',
-      emissive: '#ffe9a6',
-      emissiveIntensity: 0,
-      roughness: 0.2,
+      color: '#fffce8', emissive: '#ffe9a6', emissiveIntensity: 0, roughness: 0.2,
     });
     assets.registerNepaMaterial(headlightMat, { maxIntensity: 1.6, generatorBacked: true });
 
@@ -85,16 +64,11 @@ export default class AmbientDetails {
     return this._mats;
   }
 
-  /* ------------------------------------------------------------------------ */
-  /* 1. Instanced Sculpted Coconut Palm Prototype (2 draw calls for ALL!)     */
-  /* ------------------------------------------------------------------------ */
-
   _buildInstancedPalms(transforms) {
     if (transforms.length === 0) return;
     const M = this._mats;
     const height = 8.4;
 
-    // Curved tapered ringed trunk geometry
     const curve = new THREE.CatmullRomCurve3([
       new THREE.Vector3(0, 0, 0),
       new THREE.Vector3(0.22, height * 0.35, 0.12),
@@ -112,7 +86,6 @@ export default class AmbientDetails {
     }
     trunkGeo.computeVertexNormals();
 
-    // Merge all 10 drooping arched palm fronds into ONE crown geometry!
     const baseFrond = new THREE.PlaneGeometry(0.84, 3.0, 2, 5);
     const fPos = baseFrond.attributes.position;
     for (let i = 0; i < fPos.count; i++) {
@@ -143,10 +116,7 @@ export default class AmbientDetails {
 
     const trunkInst = new THREE.InstancedMesh(trunkGeo, M.palmTrunkMat, transforms.length);
     const frondInst = new THREE.InstancedMesh(mergedFronds, M.frondMat, transforms.length);
-    trunkInst.castShadow = false;
     trunkInst.receiveShadow = true;
-    frondInst.castShadow = false;
-    frondInst.receiveShadow = false;
 
     const mat4 = new THREE.Matrix4();
     const quat = new THREE.Quaternion();
@@ -154,7 +124,7 @@ export default class AmbientDetails {
     for (let i = 0; i < transforms.length; i++) {
       const t = transforms[i];
       quat.setFromAxisAngle(up, t.rotY);
-      mat4.compose(new THREE.Vector3(t.x, 0.14, t.z), quat, new THREE.Vector3(t.scale, t.scale, t.scale));
+      mat4.compose(new THREE.Vector3(t.x, t.y ?? 0.09, t.z), quat, new THREE.Vector3(t.scale, t.scale, t.scale));
       trunkInst.setMatrixAt(i, mat4);
       frondInst.setMatrixAt(i, mat4);
     }
@@ -162,20 +132,14 @@ export default class AmbientDetails {
     frondInst.instanceMatrix.needsUpdate = true;
     trunkInst.computeBoundingSphere();
     frondInst.computeBoundingSphere();
-
     this._group.add(trunkInst, frondInst);
   }
-
-  /* ------------------------------------------------------------------------ */
-  /* 2. Instanced Multi-Branched Mango / Shade Trees (2 draw calls for ALL!)  */
-  /* ------------------------------------------------------------------------ */
 
   _buildInstancedShadeTrees(transforms) {
     if (transforms.length === 0) return;
     const M = this._mats;
     const trunkH = 3.1;
 
-    // Merge trunk + 4 diverging woody branches into ONE prototype geometry
     const woodParts = [];
     const mainTrunk = new THREE.CylinderGeometry(0.20, 0.34, trunkH, 7).toNonIndexed();
     mainTrunk.translate(0, trunkH / 2, 0);
@@ -214,9 +178,7 @@ export default class AmbientDetails {
 
     const woodInst = new THREE.InstancedMesh(mergedWood, M.barkMat, transforms.length);
     const leafInst = new THREE.InstancedMesh(mergedLeaves, M.canopyMat, transforms.length);
-    woodInst.castShadow = false;
     woodInst.receiveShadow = true;
-    leafInst.castShadow = false;
     leafInst.receiveShadow = true;
 
     const mat4 = new THREE.Matrix4();
@@ -225,7 +187,7 @@ export default class AmbientDetails {
     for (let i = 0; i < transforms.length; i++) {
       const t = transforms[i];
       quat.setFromAxisAngle(up, t.rotY);
-      mat4.compose(new THREE.Vector3(t.x, 0.14, t.z), quat, new THREE.Vector3(t.scale, t.scale, t.scale));
+      mat4.compose(new THREE.Vector3(t.x, t.y ?? 0.04, t.z), quat, new THREE.Vector3(t.scale, t.scale, t.scale));
       woodInst.setMatrixAt(i, mat4);
       leafInst.setMatrixAt(i, mat4);
     }
@@ -233,13 +195,8 @@ export default class AmbientDetails {
     leafInst.instanceMatrix.needsUpdate = true;
     woodInst.computeBoundingSphere();
     leafInst.computeBoundingSphere();
-
     this._group.add(woodInst, leafInst);
   }
-
-  /* ------------------------------------------------------------------------ */
-  /* 3. Real Sculpted GLB Lagos Vehicle (Danfo / BRT / NPF / Lekki SUV)       */
-  /* ------------------------------------------------------------------------ */
 
   _spawnGLBVehicle(modelName, variant, x, z, rotY, meta = {}) {
     const holder = new THREE.Group();
@@ -278,7 +235,6 @@ export default class AmbientDetails {
         const rack = new THREE.Mesh(new THREE.BoxGeometry(w * 0.78, 0.12, l * 0.55), M.blackMat);
         rack.position.set(0, h + 0.06, -l * 0.06);
         stripeGroup.add(rack);
-        // Merge stripes & roof rack into 1 single mesh!
         assets.batchStaticGroup(stripeGroup, { quadrants: false });
         holder.add(stripeGroup);
       }
@@ -286,10 +242,6 @@ export default class AmbientDetails {
 
     return holder;
   }
-
-  /* ------------------------------------------------------------------------ */
-  /* 4. Sculpted Batched Keke Napep (Lagos Yellow Tricycle)                   */
-  /* ------------------------------------------------------------------------ */
 
   _makeKekeNapep(x, z, rotY) {
     const M = this._mats;
@@ -345,18 +297,14 @@ export default class AmbientDetails {
       g.add(tire);
     }
 
-    // Collapse Keke's 15 sub-meshes into just 4 batched meshes (keeps it individually movable!)
     assets.batchStaticGroup(g, { quadrants: false });
     g.position.set(x, 0.03, z);
     g.rotation.y = rotY;
     g.userData = { isVehicle: true, type: 'keke', label: 'Keke Napep' };
+    this._group.add(g);
     this.parkedVehicles.push(g);
     return g;
   }
-
-  /* ------------------------------------------------------------------------ */
-  /* 5. Sculpted Batched Commercial Okada Motorcycle                          */
-  /* ------------------------------------------------------------------------ */
 
   _makeOkada(x, z, rotY, rand) {
     const M = this._mats;
@@ -398,20 +346,17 @@ export default class AmbientDetails {
     g.position.set(x, 0.03, z);
     g.rotation.y = rotY;
     g.userData = { isVehicle: true, type: 'okada', label: 'Okada' };
+    this._group.add(g);
     this.parkedVehicles.push(g);
     return g;
   }
 
-  /* ------------------------------------------------------------------------ */
-  /* Build Tropical Trees & Lagos Vehicles Across City Grid                   */
-  /* ------------------------------------------------------------------------ */
-
   build(options = {}) {
     const {
-      gridCols  = 8,
-      gridRows  = 8,
-      blockSize = 40,
-      roadWidth = 10,
+      gridCols  = LAGOS_MAP_CONFIG.gridCols,
+      gridRows  = LAGOS_MAP_CONFIG.gridRows,
+      blockSize = LAGOS_MAP_CONFIG.blockSize,
+      roadWidth = LAGOS_MAP_CONFIG.roadWidth,
     } = options;
 
     this._initMaterials();
@@ -420,125 +365,118 @@ export default class AmbientDetails {
     const offX = -(gridCols - 1) * step / 2;
     const offZ = -(gridRows - 1) * step / 2;
     const halfB = blockSize / 2;
-    const treeVerge = halfB - 1.15;
-    const curbLane  = halfB + 2.15;
 
-    const lekkiColors = ['black', 'white', 'silver', 'burgundy', 'forest'];
-    const palmTransforms = [];
+    const palmTransforms  = [];
     const shadeTransforms = [];
 
+    // 1. Region-Authentic Tropical Vegetation (4 draw calls total!)
     for (let r = 0; r < gridRows; r++) {
       for (let c = 0; c < gridCols; c++) {
         const cx = offX + c * step;
         const cz = offZ + r * step;
-        const isIsland = r >= gridRows - 2;
+        const reg = getRegionForCell(r, c, gridRows, gridCols);
 
-        // 1. Collect tropical tree transforms (stamped in just 4 InstancedMesh calls!)
-        for (const [tx, tz] of [
-          [cx - 12, cz + treeVerge],
-          [cx + 12, cz + treeVerge],
-          [cx - treeVerge, cz - 12],
-        ]) {
-          if (rand() < 0.56) {
-            const entry = { x: tx, z: tz, rotY: rand() * Math.PI * 2, scale: 0.86 + rand() * 0.30 };
-            if (isIsland || rand() < 0.45) {
-              palmTransforms.push(entry);
-            } else {
-              shadeTransforms.push(entry);
-            }
+        if (reg.id === 'rural') {
+          for (let i = 0; i < 3; i++) {
+            palmTransforms.push({
+              x: cx + (rand() - 0.5) * 44, y: 0, z: cz + (rand() - 0.5) * 44,
+              rotY: rand() * Math.PI * 2, scale: 0.8 + rand() * 0.45,
+            });
           }
-        }
-
-        // 2. Hero Vehicles at Oshodi Motor Park (r=4, c=3)
-        if (r === 4 && c === 3) {
-          this._spawnGLBVehicle('van', 'danfo', cx - 6, cz + 2, 0, {
-            type: 'danfo', label: 'Lagos Danfo Bus', scale: 1.72,
+          for (let i = 0; i < 3; i++) {
+            shadeTransforms.push({
+              x: cx + (rand() - 0.5) * 42, y: 0, z: cz + (rand() - 0.5) * 42,
+              rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.55,
+            });
+          }
+        } else if (reg.id === 'celebrities') {
+          // Sculpted Royal Palm boulevards lining Banana Island estates
+          for (const ox of [-18, -6, 6, 18]) {
+            palmTransforms.push({
+              x: cx + ox, y: 0.09, z: cz + halfB - 1.5,
+              rotY: ox * 0.35, scale: 1.02,
+            });
+          }
+          shadeTransforms.push({ x: cx + 15, y: 0.05, z: cz + 14, rotY: rand() * 6, scale: 0.92 });
+        } else if (reg.id === 'first_class') {
+          for (const ox of [-16, 16]) {
+            palmTransforms.push({
+              x: cx + ox, y: 0.09, z: cz + halfB - 1.5,
+              rotY: rand() * Math.PI * 2, scale: 0.92 + rand() * 0.18,
+            });
+          }
+        } else if (reg.id === 'ghetto' && rand() < 0.35) {
+          palmTransforms.push({
+            x: cx + halfB - 2.2, y: 0.09, z: cz - halfB + 2.2,
+            rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.2,
           });
-          this._spawnGLBVehicle('van', 'danfo', cx + 1, cz + 2, 0, {
-            type: 'danfo', label: 'Lagos Danfo Bus', scale: 1.72,
-          });
-          this._group.add(this._makeKekeNapep(cx + 6.5, cz + 4, -0.25));
-          this._group.add(this._makeOkada(cx + 9.2, cz + 6, -0.5, rand));
-        }
-
-        // 3. Curbside Parked Lagos Vehicles (~34 total across city so mobile stays 60fps!)
-        if ((r + c) % 2 !== 0) continue;
-        const roll = rand();
-        const heading = rand() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
-        const parkX = cx + (rand() - 0.5) * 16;
-        const parkZ = cz - curbLane;
-
-        if (isIsland) {
-          if (roll < 0.45) {
-            this._spawnGLBVehicle(
-              'suv-luxury',
-              lekkiColors[Math.floor(rand() * lekkiColors.length)],
-              parkX, parkZ, heading,
-              { type: 'suv', label: 'Lekki Luxury SUV', scale: 1.62 }
-            );
-          } else if (roll < 0.80) {
-            this._spawnGLBVehicle(
-              'sedan-sports',
-              lekkiColors[Math.floor(rand() * lekkiColors.length)],
-              parkX, parkZ, heading,
-              { type: 'sedan', label: 'Island Coupe', scale: 1.56 }
-            );
-          } else {
-            this._spawnGLBVehicle('police', 'npf', parkX, parkZ, heading, {
-              type: 'police', label: 'NPF Patrol Cruiser', scale: 1.56,
-            });
-          }
-        } else {
-          if (roll < 0.34) {
-            this._spawnGLBVehicle('van', 'danfo', parkX, parkZ, heading, {
-              type: 'danfo', label: 'Lagos Danfo Bus', scale: 1.72,
-            });
-          } else if (roll < 0.54) {
-            this._group.add(this._makeKekeNapep(parkX, parkZ, heading));
-          } else if (roll < 0.70) {
-            this._spawnGLBVehicle('taxi', 'danfo', parkX, parkZ, heading, {
-              type: 'taxi', label: 'Lagos Yellow Cab', scale: 1.56,
-            });
-          } else if (roll < 0.84) {
-            this._spawnGLBVehicle(
-              'sedan',
-              lekkiColors[Math.floor(rand() * lekkiColors.length)],
-              parkX, parkZ, heading,
-              { type: 'sedan', label: 'Tokunbo Sedan', scale: 1.54 }
-            );
-          } else if (roll < 0.92) {
-            this._spawnGLBVehicle('police', 'npf', parkX, parkZ, heading, {
-              type: 'police', label: 'NPF Patrol Car', scale: 1.56,
-            });
-          } else {
-            this._spawnGLBVehicle('delivery', 'brt', parkX, parkZ, heading, {
-              type: 'brt', label: 'Lagos Blue BRT', scale: 1.68,
-            });
-          }
-
-          if (rand() < 0.35) {
-            this._group.add(
-              this._makeOkada(cx + (rand() - 0.5) * 12, cz + curbLane - 0.5, Math.PI / 2, rand)
-            );
-          }
         }
       }
     }
 
-    // Scenic Palm Boulevard along the Marina Waterfront Promenade (z = 200)
-    for (let px = -195; px <= 195; px += 22) {
-      if (Math.abs(px) < 14) continue;
-      palmTransforms.push({ x: px, z: 200.5, rotY: rand() * Math.PI * 2, scale: 0.95 + rand() * 0.25 });
+    // Marina coastal coconut palms along Lagos Lagoon seawall (z = 426)
+    for (let x = -400; x <= 400; x += 26) {
+      palmTransforms.push({
+        x, y: 0.05, z: LAGOS_MAP_CONFIG.shoreZ - 6,
+        rotY: rand() * Math.PI * 2, scale: 0.95 + rand() * 0.25,
+      });
     }
 
-    // Stamp ALL ~115 Palm Trees + ~60 Shade Trees in 4 InstancedMesh draw calls!
     this._buildInstancedPalms(palmTransforms);
     this._buildInstancedShadeTrees(shadeTransforms);
+
+    // 2. Hero Vehicles inside Oshodi Motor Park (Ghetto r=4, c=7)
+    const parkX = offX + 7 * step;
+    const parkZ = offZ + 4 * step;
+    this._spawnGLBVehicle('van', 'danfo', parkX - 7.5, parkZ + 5, 0, { type: 'danfo', label: 'Danfo Bus', scale: 1.66 });
+    this._spawnGLBVehicle('van', 'danfo', parkX - 1.5, parkZ + 5, 0, { type: 'danfo', label: 'Danfo Bus', scale: 1.66 });
+    this._spawnGLBVehicle('delivery', 'brt', parkX + 5.5, parkZ + 4, 0, { type: 'brt', label: 'Lagos BRT', scale: 1.72 });
+    this._makeKekeNapep(parkX - 8.5, parkZ - 6, Math.PI / 2);
+    this._makeKekeNapep(parkX - 3.5, parkZ - 6, Math.PI / 2);
+    this._makeOkada(parkX + 8.0, parkZ - 6, -Math.PI / 4, rand);
+
+    // 3. Curated Region-Authentic Roadside Vehicles across all 4 Regions!
+    //    Curbside lane sits cleanly at cz + halfB + 3.0 = cz + 30.0 (on the 14m road!)
+    for (let r = 0; r < gridRows; r += 2) {
+      for (let c = 0; c < gridCols; c += 2) {
+        const cx = offX + c * step;
+        const cz = offZ + r * step;
+        const reg = getRegionForCell(r, c, gridRows, gridCols);
+        const vx = cx + (rand() - 0.5) * 18;
+        const vz = cz + halfB + 3.0;
+        const rotY = rand() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
+
+        if (reg.id === 'rural') {
+          if (rand() < 0.72) this._makeOkada(vx, vz, rotY, rand);
+          else this._spawnGLBVehicle('van', 'danfo', vx, vz, rotY, { type: 'danfo', label: 'Rural Danfo', scale: 1.65 });
+        } else if (reg.id === 'ghetto') {
+          const p = rand();
+          if (p < 0.34)      this._spawnGLBVehicle('van', 'danfo', vx, vz, rotY, { type: 'danfo', label: 'Danfo Bus', scale: 1.66 });
+          else if (p < 0.62) this._makeKekeNapep(vx, vz, rotY);
+          else if (p < 0.82) this._makeOkada(vx, vz, rotY, rand);
+          else               this._spawnGLBVehicle('taxi', 'lagos_taxi', vx, vz, rotY, { type: 'taxi', label: 'Lagos Taxi', scale: 1.56 });
+        } else if (reg.id === 'first_class') {
+          const p = rand();
+          if (p < 0.45)      this._spawnGLBVehicle('suv-luxury', 'lekki_suv', vx, vz, rotY, { type: 'suv', label: 'Lekki SUV', scale: 1.62 });
+          else if (p < 0.78) this._spawnGLBVehicle('sedan', 'lagos_sedan', vx, vz, rotY, { type: 'sedan', label: 'VI Sedan', scale: 1.56 });
+          else if (p < 0.90) this._spawnGLBVehicle('delivery', 'brt', vx, vz, rotY, { type: 'brt', label: 'Lagos BRT', scale: 1.72 });
+          else               this._spawnGLBVehicle('police', 'npf', vx, vz, rotY, { type: 'police', label: 'NPF Patrol', scale: 1.58 });
+        } else {
+          // CELEBRITIES (Banana Island / Ikoyi): Executive luxury SUVs & sports sedans ONLY!
+          if (rand() < 0.65) {
+            this._spawnGLBVehicle('suv-luxury', 'lekki_suv', vx, vz, rotY, { type: 'suv', label: 'Executive SUV', scale: 1.64 });
+          } else {
+            this._spawnGLBVehicle('sedan-sports', 'lagos_sedan', vx, vz, rotY, { type: 'sedan', label: 'Luxury Coupe', scale: 1.58 });
+          }
+        }
+      }
+    }
 
     return this._group;
   }
 
   dispose() {
     this.scene.remove(this._group);
+    this.parkedVehicles = [];
   }
 }

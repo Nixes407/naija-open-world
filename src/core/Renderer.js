@@ -14,8 +14,8 @@ import assets from './AssetManager.js';
  * this class never needs to know *how* time is measured.
  */
 
-/** Ground plane is 500m x 500m. */
-export const WORLD_SIZE = 500;
+/** Ground plane covers 1,400m x 1,400m across all 4 Lagos regions. */
+export const WORLD_SIZE = 1400;
 
 /** Metres covered by one ground texture tile (the texture repeats 25x). */
 const GROUND_TILE_METRES = 20;
@@ -130,7 +130,7 @@ export class Renderer {
 
     /* --------------------------------- Scene --------------------------------- */
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 65 : 85, this.isMobile ? 270 : 420);
+    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 95 : 120, this.isMobile ? 390 : 580);
 
     // PBR image-based lighting (IBL) on desktop; on mobile GPUs skip expensive
     // HDR PMREM cube-map sampling per fragment and rely on crisp hemisphere +
@@ -300,8 +300,8 @@ export class Renderer {
     const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 1, 1);
     const material = assets.createPBRMaterial('soil', {
       color: '#C89D72',
-      repeatX: 55,
-      repeatY: 55,
+      repeatX: 135,
+      repeatY: 135,
       roughness: 0.96,
       metalness: 0.0,
       normalScale: 0.65,

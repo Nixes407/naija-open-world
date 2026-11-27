@@ -1,49 +1,44 @@
 import * as THREE from 'three';
-import assets, { LAGOS_SHOP_SIGNS } from '../core/AssetManager.js';
+import assets from '../core/AssetManager.js';
 import { mulberry32 } from '../core/Renderer.js';
+import { getRegionForCell, getRegionAt, LAGOS_MAP_CONFIG } from './LagosRegions.js';
 
 /**
- * WorldBuilder.js
+ * WorldBuilder.js (4-Region Expanded 1,300m Lagos Cityscape)
  * ---------------------------------------------------------------------------
- * Builds a realistic, district-zoned Lagos cityscape with multi-part PBR
- * Nigerian architecture — zero flat untextured boxes:
+ * Builds 144 full 54m x 54m city blocks across 4 deeply distinct Lagos Regions:
  *
- *   - Mushin (NW):       2-3 storey mainland buildings, corrugated zinc pitched
- *                        roofs, ground-floor shops (Mama Put, POS, Salon, Bet9ja),
- *                        recessed balconies with iron railings, GeePee water tanks
- *   - Ikeja / Yaba (NE): Commercial tech plazas, Computer Village vibe, NNPC
- *                        Mega Filling Station with lit canopy & fuel pumps
- *   - Oshodi / Surulere: Dense mixed-use avenues + open Oshodi Motor Park hub
- *                        with community borehole standpipe
- *   - VI / Lekki (S):    Reflective glass curtain-wall skyscrapers + luxury
- *                        Lekki duplexes with paver courtyards facing the Lagoon
+ *   1. RURAL (Epe / Ibeju, NW):
+ *      Spaced single-storey red-earth & plastered bungalows with wide zinc
+ *      porches, green cassava/maize farmland plots, uncompleted block fences,
+ *      village market square, and shared community boreholes/wells + 25L kegs.
+ *
+ *   2. GHETTO (Ajegunle / Mushin, NE):
+ *      Ultra-dense 2-3 storey "Face-Me-I-Face-You" corridor compounds, rusty
+ *      corrugated zinc roofs, ground-floor roadside shops (Mama Put, POS,
+ *      Bet9ja, Salon, Cold Room), street-corner commercial boreholes + elevated
+ *      GeePee tanks & yellow kegs, Oshodi Motor Park, and NNPC Mega Station.
+ *
+ *   3. FIRST CLASS (Lekki Phase 1 / VI, SW):
+ *      Gated modern 2-storey Lekki duplexes with interlocking paved compounds,
+ *      private hidden GeePee tanks (indoor running taps), soundproof Mikano
+ *      backup generators, and reflective Victoria Island glass skyscrapers.
+ *
+ *   4. CELEBRITIES (Banana Island / Ikoyi, SE):
+ *      Sprawling billionaire waterfront mansions — white marble & tinted glass
+ *      villas, grand portico columns, arched estate gates, manicured emerald
+ *      lawns, glowing turquoise private swimming pools, 24/7 Estate IPP lights
+ *      & central indoor piped water (zero exposed water tanks!).
+ *
+ * Every building & wall footprint is recorded accurately in `this.buildingData`
+ * so CollisionSystem & MiniMap match the real geometry to the centimeter!
  */
 
-const MAINLAND_WALL_COLORS = [
-  '#E8D8BE', // warm Lagos cream plaster
-  '#DFC7A2', // dusty sand
-  '#D2A981', // weathered ochre/terracotta
-  '#D6CEBF', // weathered concrete beige
-  '#C9D6C5', // faded Lagos mint plaster
-  '#CBD6DF', // pale dusty blue plaster
-  '#E4C5A3', // warm peach plaster
-  '#C4B59E', // aged cement
-];
-
-const LEKKI_WALL_COLORS = [
-  '#EFECE6', // crisp off-white stucco
-  '#D9D5CC', // architectural light grey
-  '#E6DEC8', // warm sandstone
-  '#C7C4BE', // modern charcoal-cream accent
-];
-
-const ZINC_ROOF_COLORS = [
-  '#7D2B1F', // classic Nigerian rusted/red oxide zinc
-  '#8C4227', // terracotta iron sheet
-  '#4F585E', // weathered galvanized grey zinc
-  '#35523D', // deep green long-span aluminum
-  '#5A3926', // aged brown zinc
-];
+const RURAL_WALLS = ['#C99E74', '#D7B992', '#B98C63', '#C4BCA9'];
+const GHETTO_WALLS = ['#DFCAA9', '#C9B89D', '#BFA889', '#C7BEB0', '#BFC9BA', '#D2B593'];
+const FIRST_CLASS_WALLS = ['#EFECE6', '#DFDBD2', '#E8E0CC', '#D2D5D9'];
+const ZINC_ROOFS_RUSTED = ['#7D2B1F', '#8C4227', '#5A3926', '#605B55'];
+const ZINC_ROOFS_CLEAN  = ['#303940', '#274636', '#455159'];
 
 export default class WorldBuilder {
   constructor(scene) {
@@ -52,10 +47,7 @@ export default class WorldBuilder {
     this._group.name = 'city';
     scene.add(this._group);
 
-    /**
-     * Exact building footprints for CollisionSystem and MiniMap:
-     *   { x, z, w, d, h, district, kind }
-     */
+    /** Exact building/structure colliders: { x, z, w, d, h, region, kind } */
     this.buildingData = [];
     this.districts = [];
     this._cityConfig = null;
@@ -65,6 +57,7 @@ export default class WorldBuilder {
   _initSharedMaterials() {
     if (this._mats) return this._mats;
 
+    // NEPA-dependent Mainland windows (dims during NEPA blackouts!)
     const winTex = assets.getLagosWindowTextures();
     const winMat = new THREE.MeshStandardMaterial({
       map: winTex.map,
@@ -74,146 +67,151 @@ export default class WorldBuilder {
       roughness: 0.25,
       metalness: 0.35,
     });
-    assets.registerNepaMaterial(winMat, { maxIntensity: 1.05, generatorBacked: false });
+    assets.registerNepaMaterial(winMat, { maxIntensity: 1.0, generatorBacked: false });
 
-    const winMatGen = winMat.clone();
-    assets.registerNepaMaterial(winMatGen, { maxIntensity: 0.95, generatorBacked: true });
+    // Generator / Band A / 24/7 Estate IPP windows (stays lit!)
+    const winMatPowered = winMat.clone();
+    assets.registerNepaMaterial(winMatPowered, { maxIntensity: 1.05, generatorBacked: true });
 
+    // Victoria Island reflective glass skyscraper curtain wall
     const towerTex = assets.getGlassTowerTextures();
     const towerMat = new THREE.MeshStandardMaterial({
       map: towerTex.map,
       emissiveMap: towerTex.emissiveMap,
-      emissive: new THREE.Color('#ffe0a6'),
+      emissive: new THREE.Color('#ffe2aa'),
       emissiveIntensity: 0,
       roughness: 0.14,
-      metalness: 0.65,
+      metalness: 0.62,
     });
-    assets.registerNepaMaterial(towerMat, { maxIntensity: 1.0, generatorBacked: true });
+    assets.registerNepaMaterial(towerMat, { maxIntensity: 1.05, generatorBacked: true });
 
-    const shutterTex = assets.getShopShutterTexture();
+    // Celebrity Mansion tinted architectural glass (always warm 24/7 Estate IPP!)
+    const mansionGlassMat = new THREE.MeshStandardMaterial({
+      color: '#1b354b',
+      emissive: '#ffdca0',
+      emissiveIntensity: 0,
+      roughness: 0.12,
+      metalness: 0.72,
+    });
+    assets.registerNepaMaterial(mansionGlassMat, { maxIntensity: 0.65, generatorBacked: true });
+
+    // Glowing turquoise celebrity swimming pool water!
+    const poolWaterMat = new THREE.MeshStandardMaterial({
+      color: '#00b4d8',
+      emissive: '#0096c7',
+      emissiveIntensity: 0.35,
+      roughness: 0.14,
+      metalness: 0.15,
+    });
+
     const shutterMat = new THREE.MeshStandardMaterial({
-      map: shutterTex,
+      map: assets.getShopShutterTexture(),
       roughness: 0.58,
       metalness: 0.45,
     });
 
-    const ironMat = new THREE.MeshStandardMaterial({
-      color: '#1e2226',
-      roughness: 0.55,
-      metalness: 0.72,
+    const ironMat = new THREE.MeshStandardMaterial({ color: '#1e2226', roughness: 0.55, metalness: 0.72 });
+    const tankBlackMat = new THREE.MeshStandardMaterial({ color: '#161a1f', roughness: 0.38, metalness: 0.15 });
+    const mikanoMat = new THREE.MeshStandardMaterial({ color: '#1b5e20', roughness: 0.45, metalness: 0.4 });
+    const acWhiteMat = new THREE.MeshStandardMaterial({ color: '#d8d6ce', roughness: 0.55, metalness: 0.2 });
+    const marbleMat = new THREE.MeshStandardMaterial({ color: '#f6f4ef', roughness: 0.32, metalness: 0.08 });
+    const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#cfa648', roughness: 0.32, metalness: 0.78 });
+    const woodMat = assets.createPBRMaterial('wood', {
+      color: '#7a5738', repeatX: 1, repeatY: 2, roughness: 0.9, cacheKey: 'wb_rural_wood',
     });
-
-    const tankBlackMat = new THREE.MeshStandardMaterial({
-      color: '#161a1f',
-      roughness: 0.35,
-      metalness: 0.15,
-    });
-
-    const acWhiteMat = new THREE.MeshStandardMaterial({
-      color: '#d8d6ce',
-      roughness: 0.55,
-      metalness: 0.2,
-    });
-
     const concreteTrimMat = assets.createPBRMaterial('concrete_wall', {
-      color: '#b7afa0',
-      repeatX: 2,
-      repeatY: 1,
-      roughness: 0.92,
-      normalScale: 0.65,
-      cacheKey: 'lagos_concrete_trim',
+      color: '#b7afa0', repeatX: 2, repeatY: 1, roughness: 0.92, normalScale: 0.65, cacheKey: 'lagos_concrete_trim',
     });
-
+    const blockGreyMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#8e8d8a', repeatX: 2, repeatY: 1, roughness: 0.95, normalScale: 0.8, cacheKey: 'lagos_sandcrete_block',
+    });
     const courtyardPaverMat = assets.createPBRMaterial('pavers', {
-      color: '#a89a84',
-      repeatX: 6,
-      repeatY: 6,
-      roughness: 0.92,
-      normalScale: 0.75,
-      cacheKey: 'lagos_courtyard_pavers',
+      color: '#a89a84', repeatX: 6, repeatY: 6, roughness: 0.9, normalScale: 0.7, cacheKey: 'lagos_courtyard_pavers',
     });
-
-    const awningColors = ['#b71c1c', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00695c'];
-    const awningMats = awningColors.map((hex) => new THREE.MeshStandardMaterial({
-      color: hex,
-      roughness: 0.78,
-      metalness: 0.05,
-    }));
-
-    const viCanopyMat = new THREE.MeshStandardMaterial({
-      color: '#203a4f',
-      roughness: 0.2,
-      metalness: 0.65,
+    const luxuryLawnMat = new THREE.MeshStandardMaterial({ color: '#3b7a37', roughness: 0.92 });
+    const farmSoilMat = assets.createPBRMaterial('soil', {
+      color: '#7a4f2c', repeatX: 4, repeatY: 4, roughness: 0.96, cacheKey: 'rural_farm_soil',
     });
+    const cropGreenMat = new THREE.MeshStandardMaterial({ color: '#4c8c32', roughness: 0.88 });
+    const kegMat = new THREE.MeshStandardMaterial({ color: '#FBC02D', roughness: 0.42, metalness: 0.05 });
+    const capMat = new THREE.MeshStandardMaterial({ color: '#D32F2F', roughness: 0.5 });
 
-    const beaconMat = new THREE.MeshStandardMaterial({
-      color: '#ff1744',
-      emissive: '#ff1744',
-      emissiveIntensity: 1.8,
-    });
+    const awningMats = ['#b71c1c', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00695c'].map((hex) =>
+      new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0.05 })
+    );
 
+    const viCanopyMat = new THREE.MeshStandardMaterial({ color: '#203a4f', roughness: 0.2, metalness: 0.65 });
+    const beaconMat = new THREE.MeshStandardMaterial({ color: '#ff1744', emissive: '#ff1744', emissiveIntensity: 1.8 });
     const glassRailMat = new THREE.MeshStandardMaterial({
-      color: '#1b3549',
-      roughness: 0.18,
-      metalness: 0.6,
-      transparent: true,
-      opacity: 0.78,
+      color: '#1b3549', roughness: 0.18, metalness: 0.6, transparent: true, opacity: 0.78,
     });
+    const boreSignTex = assets.createSignBoardTexture(
+      'COMMUNITY BOREHOLE',
+      'FETCH WATER ₦50 / 25L KEG  •  MAI RUWA',
+      '#0277BD', '#FFFFFF', '#FFD700'
+    );
+    const boreSignMat = new THREE.MeshStandardMaterial({ map: boreSignTex, roughness: 0.45 });
 
     this._mats = {
-      winMat,
-      winMatGen,
-      towerMat,
-      shutterMat,
-      ironMat,
-      tankBlackMat,
-      acWhiteMat,
-      concreteTrimMat,
-      courtyardPaverMat,
-      awningMats,
-      viCanopyMat,
-      beaconMat,
-      glassRailMat,
+      winMat, winMatPowered, towerMat, mansionGlassMat, poolWaterMat,
+      shutterMat, ironMat, tankBlackMat, mikanoMat, acWhiteMat,
+      marbleMat, goldTrimMat, woodMat, concreteTrimMat, blockGreyMat,
+      courtyardPaverMat, luxuryLawnMat, farmSoilMat, cropGreenMat,
+      kegMat, capMat, awningMats, viCanopyMat, beaconMat, glassRailMat, boreSignMat,
     };
     return this._mats;
   }
 
-  /** Return district info for a grid cell (r=0 north .. r=7 south lagoon). */
-  _districtForCell(r, c, gridRows, gridCols) {
-    if (r >= gridRows - 2) {
-      return c >= gridCols / 2 ? 'Lekki' : 'Victoria Island';
-    }
-    if (r <= 2) {
-      return c < gridCols / 2 ? 'Mushin' : 'Ikeja';
-    }
-    return c < gridCols / 2 ? 'Oshodi' : 'Yaba';
-  }
-
-  /** Lookup district name from world X, Z coordinates. */
   getDistrictAt(x, z) {
-    if (!this._cityConfig) return 'Lagos';
-    if (z > 195) return 'Lagos Lagoon';
-    const { gridCols, gridRows, blockSize, roadWidth } = this._cityConfig;
-    const step = blockSize + roadWidth;
-    const offX = -(gridCols - 1) * step / 2;
-    const offZ = -(gridRows - 1) * step / 2;
-    const c = Math.max(0, Math.min(gridCols - 1, Math.round((x - offX) / step)));
-    const r = Math.max(0, Math.min(gridRows - 1, Math.round((z - offZ) / step)));
-    return this._districtForCell(r, c, gridRows, gridCols);
+    return getRegionAt(x, z).name;
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Reusable architectural sub-assemblies (GeePee tank, AC unit, Roof)       */
+  /* Shared Sub-Assemblies (Pitched Zinc Roof, GeePee Tank, Borehole, AC)     */
   /* ------------------------------------------------------------------------ */
+
+  _addPitchedRoof(parent, w, d, h, roofColor) {
+    const roofMat = assets.createPBRMaterial('zinc_roof', {
+      color: roofColor,
+      repeatX: 3,
+      repeatY: 3,
+      roughness: 0.62,
+      metalness: 0.40,
+      normalScale: 0.9,
+      cacheKey: `lagos_zinc_${roofColor}`,
+    });
+    const overhang = 0.75;
+    const rw = w + overhang * 2;
+    const rd = d + overhang * 2;
+    const ridgeH = Math.min(2.6, Math.max(1.3, Math.min(w, d) * 0.2));
+
+    const shape = new THREE.Shape();
+    shape.moveTo(-rd / 2, 0);
+    shape.lineTo(0, ridgeH);
+    shape.lineTo(rd / 2, 0);
+    shape.closePath();
+
+    const geo = new THREE.ExtrudeGeometry(shape, { depth: rw, bevelEnabled: false });
+    geo.rotateY(Math.PI / 2);
+    geo.translate(-rw / 2, h, 0);
+
+    const mesh = new THREE.Mesh(geo, roofMat);
+    mesh.castShadow = true;
+    mesh.receiveShadow = true;
+    parent.add(mesh);
+
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.1, 0.2, rd + 0.1), this._mats.concreteTrimMat);
+    eave.position.y = h - 0.04;
+    parent.add(eave);
+  }
 
   _addGeePeeTank(parent, x, y, z, onStanchion = true) {
     const M = this._mats;
     const g = new THREE.Group();
-
     let baseY = 0;
     if (onStanchion) {
       const standH = 2.4;
-      const legGeo = new THREE.CylinderGeometry(0.05, 0.06, standH, 6);
+      const legGeo = new THREE.CylinderGeometry(0.05, 0.06, standH, 5);
       for (const [lx, lz] of [[-0.55, -0.55], [0.55, -0.55], [-0.55, 0.55], [0.55, 0.55]]) {
         const leg = new THREE.Mesh(legGeo, M.ironMat);
         leg.position.set(lx, standH / 2, lz);
@@ -224,303 +222,291 @@ export default class WorldBuilder {
       g.add(deck);
       baseY = standH + 0.05;
     }
-
-    // Ribbed black cylindrical GeePee tank + top lid
     const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 1.45, 9), M.tankBlackMat);
     body.position.y = baseY + 0.72;
     g.add(body);
-
     const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 8), M.tankBlackMat);
     lid.position.y = baseY + 1.5;
     g.add(lid);
-
     g.position.set(x, y, z);
     parent.add(g);
   }
 
-  _addACUnit(parent, x, y, z, rotY = 0) {
+  _addCommunityBorehole(parent, x, z, withTank = true) {
     const M = this._mats;
     const g = new THREE.Group();
-    const box = new THREE.Mesh(new THREE.BoxGeometry(0.75, 0.52, 0.30), M.acWhiteMat);
-    g.add(box);
-    const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.19, 0.19, 0.04, 12), M.ironMat);
-    fan.rotation.x = Math.PI / 2;
-    fan.position.set(-0.12, 0, 0.15);
-    g.add(fan);
-    g.position.set(x, y, z);
-    g.rotation.y = rotY;
+    if (withTank) {
+      this._addGeePeeTank(g, -0.95, 0, 0, true);
+      this._addGeePeeTank(g,  0.95, 0, 0, true);
+    } else {
+      // Rural hand-pump well casing
+      const well = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.95, 10), M.blockGreyMat);
+      well.position.y = 0.48;
+      g.add(well);
+      const pump = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.11, 1.4, 7), M.ironMat);
+      pump.position.set(0.45, 0.85, 0);
+      g.add(pump);
+    }
+
+    const tapWall = new THREE.Mesh(new THREE.BoxGeometry(3.4, 1.45, 0.42), M.concreteTrimMat);
+    tapWall.position.set(0, 0.72, 1.25);
+    g.add(tapWall);
+
+    const sign = new THREE.Mesh(new THREE.BoxGeometry(3.5, 0.78, 0.10), M.boreSignMat);
+    sign.position.set(0, 1.95, 1.28);
+    g.add(sign);
+
+    // Queued yellow 25L Lagos water jerrycans!
+    for (const [kx, kz, kr] of [[-1.1, 2.0, 0.2], [-0.3, 2.2, -0.3], [0.6, 2.0, 0.5], [1.3, 2.3, 0.1]]) {
+      const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.24), M.kegMat);
+      body.position.set(kx, 0.23, kz);
+      body.rotation.y = kr;
+      g.add(body);
+      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 6), M.capMat);
+      cap.position.set(kx, 0.50, kz);
+      g.add(cap);
+    }
+
+    g.position.set(x, 0, z);
     parent.add(g);
   }
 
-  _addPitchedZincRoof(parent, w, d, h, roofColor) {
-    // Share ONE pooled PBR material per roof color (zero per-building texture clones!)
-    const roofMat = assets.createPBRMaterial('zinc_roof', {
-      color: roofColor,
-      repeatX: 3,
-      repeatY: 3,
-      roughness: 0.62,
-      metalness: 0.42,
-      normalScale: 0.9,
-      cacheKey: `lagos_zinc_${roofColor}`,
-    });
+  /* ------------------------------------------------------------------------ */
+  /* 1. RURAL REGION (Epe / Ibeju-Lekki) — Bungalows, Farmland & Wells        */
+  /* ------------------------------------------------------------------------ */
 
-    const overhang = 0.65;
-    const rw = w + overhang * 2;
-    const rd = d + overhang * 2;
-    const ridgeH = Math.min(2.6, Math.max(1.3, Math.min(w, d) * 0.2));
+  _buildRuralBlock(cx, cz, rand, r, c) {
+    const M = this._mats;
+    const g = new THREE.Group();
 
-    // Pitched hipped/gabled prism via 4-sided pyramid stretched cleanly over footprint
-    const shape = new THREE.Shape();
-    shape.moveTo(-rd / 2, 0);
-    shape.lineTo(0, ridgeH);
-    shape.lineTo(rd / 2, 0);
-    shape.closePath();
+    // Central Village Square + Shared Community Hand-Pump Well (r=2, c=2)
+    if (r === 2 && c === 2) {
+      this._addCommunityBorehole(g, 0, -6, false);
+      this.buildingData.push({ x: cx, z: cz - 6, w: 4.0, d: 3.4, h: 2.5, region: 'rural', kind: 'well' });
 
-    const extrudeGeo = new THREE.ExtrudeGeometry(shape, {
-      depth: rw,
-      bevelEnabled: false,
-    });
-    extrudeGeo.rotateY(Math.PI / 2);
-    extrudeGeo.translate(-rw / 2, h, 0);
+      // Village rustic shade gazebo
+      const roof = new THREE.Mesh(
+        new THREE.ConeGeometry(5.2, 2.2, 6),
+        assets.createPBRMaterial('zinc_roof', { color: '#7D2B1F', repeatX: 2, repeatY: 2, cacheKey: 'lagos_zinc_#7D2B1F' })
+      );
+      roof.position.set(0, 4.1, 9);
+      g.add(roof);
+      for (let i = 0; i < 6; i++) {
+        const a = (i / 6) * Math.PI * 2;
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.10, 0.12, 3.1, 6), M.woodMat);
+        post.position.set(Math.cos(a) * 4.2, 1.55, 9 + Math.sin(a) * 4.2);
+        g.add(post);
+      }
+      g.position.set(cx, 0, cz);
+      return g;
+    }
 
-    const roofMesh = new THREE.Mesh(extrudeGeo, roofMat);
-    roofMesh.castShadow = true;
-    roofMesh.receiveShadow = true;
-    parent.add(roofMesh);
+    // 1-2 Spaced Single-Storey Rural Bungalows + Cassava/Maize Farm Plot!
+    const slots = [
+      [-11.5, -10.5],
+      [ 11.5,  10.5],
+    ];
+    for (const [ox, oz] of slots) {
+      if (rand() < 0.25) {
+        // Green rural cassava / maize farm plot with raised soil ridges!
+        const farm = new THREE.Mesh(new THREE.PlaneGeometry(18, 16), M.farmSoilMat);
+        farm.rotation.x = -Math.PI / 2;
+        farm.position.set(ox, 0.02, oz);
+        farm.receiveShadow = true;
+        g.add(farm);
 
-    // Concrete/wood fascia eave trim around roofline
-    const eave = new THREE.Mesh(
-      new THREE.BoxGeometry(rw + 0.1, 0.22, rd + 0.1),
-      this._mats.concreteTrimMat
-    );
-    eave.position.y = h - 0.05;
-    parent.add(eave);
+        for (let row = -6; row <= 6; row += 3) {
+          const ridge = new THREE.Mesh(new THREE.BoxGeometry(15, 0.45, 1.0), M.cropGreenMat);
+          ridge.position.set(ox, 0.22, oz + row);
+          g.add(ridge);
+        }
+        continue;
+      }
+
+      const w = 10.5 + rand() * 3.5;
+      const d = 8.5 + rand() * 2.8;
+      const h = 3.1;
+      const wallColor = RURAL_WALLS[Math.floor(rand() * RURAL_WALLS.length)];
+      const roofColor = ZINC_ROOFS_RUSTED[Math.floor(rand() * ZINC_ROOFS_RUSTED.length)];
+      const wallMat = assets.createPBRMaterial('concrete_wall', {
+        color: wallColor, repeatX: 2, repeatY: 1, roughness: 0.94, normalScale: 0.9, cacheKey: `rural_wall_${wallColor}`,
+      });
+
+      const house = new THREE.Group();
+      const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+      body.position.y = h / 2;
+      body.castShadow = true;
+      body.receiveShadow = true;
+      house.add(body);
+
+      // Front rural porch veranda supported by timber posts
+      const porchFloor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, 2.0), M.concreteTrimMat);
+      porchFloor.position.set(0, 0.12, d / 2 + 1.0);
+      house.add(porchFloor);
+      for (const px of [-w / 2 + 0.5, 0, w / 2 - 0.5]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, h, 6), M.woodMat);
+        post.position.set(px, h / 2, d / 2 + 1.85);
+        house.add(post);
+      }
+
+      // Wooden front door & simple shutters
+      const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.1), M.woodMat);
+      door.position.set(0, 1.15, d / 2 + 0.04);
+      house.add(door);
+      for (const wx of [-w * 0.3, w * 0.3]) {
+        const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.1, 0.1), M.winMat);
+        win.position.set(wx, 1.65, d / 2 + 0.05);
+        house.add(win);
+      }
+
+      this._addPitchedRoof(house, w, d + 2.0, h, roofColor);
+      house.position.set(ox, 0, oz);
+      g.add(house);
+
+      this.buildingData.push({ x: cx + ox, z: cz + oz, w, d: d + 1.8, h, region: 'rural', kind: 'bungalow' });
+    }
+
+    // Occasional rural village borehole on corner
+    if ((r + c) % 3 === 0) {
+      this._addCommunityBorehole(g, -13, 13, false);
+      this.buildingData.push({ x: cx - 13, z: cz + 13, w: 3.6, d: 3.0, h: 2.2, region: 'rural', kind: 'well' });
+    }
+
+    g.position.set(cx, 0, cz);
+    return g;
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 1. Authentic Mainland Lagos Storey Building (Mushin / Oshodi / Yaba)     */
+  /* 2. GHETTO REGION (Ajegunle / Mushin) — Dense Face-Me-I-Face-You & Shops  */
   /* ------------------------------------------------------------------------ */
 
-  _makeMainlandBuilding(x, z, w, d, floors, rand, signIndex, district) {
+  _makeGhettoBuilding(x, z, w, d, floors, rand, signIndex) {
     const M = this._mats;
-    const floorH = 3.2;
+    const floorH = 3.15;
     const h = floors * floorH;
     const group = new THREE.Group();
 
-    const wallColor = MAINLAND_WALL_COLORS[Math.floor(rand() * MAINLAND_WALL_COLORS.length)];
-    const roofColor = ZINC_ROOF_COLORS[Math.floor(rand() * ZINC_ROOF_COLORS.length)];
-
-    // Share ONE pooled PBR material per wall color across the entire city!
+    const wallColor = GHETTO_WALLS[Math.floor(rand() * GHETTO_WALLS.length)];
+    const roofColor = ZINC_ROOFS_RUSTED[Math.floor(rand() * ZINC_ROOFS_RUSTED.length)];
     const wallMat = assets.createPBRMaterial('concrete_wall', {
-      color: wallColor,
-      repeatX: 2,
-      repeatY: 2,
-      roughness: 0.90,
-      metalness: 0.02,
-      normalScale: 0.85,
-      cacheKey: `lagos_wall_${wallColor}`,
+      color: wallColor, repeatX: 2, repeatY: 2, roughness: 0.92, normalScale: 0.9, cacheKey: `ghetto_wall_${wallColor}`,
     });
 
-    // Concrete plinth foundation
-    const plinth = new THREE.Mesh(
-      new THREE.BoxGeometry(w + 0.3, 0.35, d + 0.3),
-      M.concreteTrimMat
-    );
-    plinth.position.y = 0.175;
-    plinth.receiveShadow = true;
-    group.add(plinth);
-
-    // Main weathered plastered wall core
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     wall.position.y = h / 2;
     wall.castShadow = true;
     wall.receiveShadow = true;
     group.add(wall);
 
-    // Floor slab concrete string-courses (gives authentic multi-storey depth)
     for (let f = 1; f < floors; f++) {
-      const slab = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.24, 0.22, d + 0.24),
-        M.concreteTrimMat
-      );
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.2, d + 0.24), M.concreteTrimMat);
       slab.position.y = f * floorH;
       group.add(slab);
     }
 
-    // Corner concrete pilasters (structural columns at all 4 corners)
-    const pilasterGeo = new THREE.BoxGeometry(0.45, h, 0.45);
-    for (const [px, pz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
-      const pil = new THREE.Mesh(pilasterGeo, M.concreteTrimMat);
-      pil.position.set(px, h / 2, pz);
-      group.add(pil);
-    }
-
-    // ── Ground-floor Lagos roadside shops (front & back faces) ──
-    const shopCount = Math.max(1, Math.floor((w - 1.5) / 4.2));
-    const shopSpan = (w - 1.4) / shopCount;
-    const faces = [
-      { zSign: 1, rotY: 0 },
-      { zSign: -1, rotY: Math.PI },
-    ];
-
-    for (let fi = 0; fi < faces.length; fi++) {
-      const { zSign, rotY } = faces[fi];
+    // Ground-floor roadside shops (shutters + vibrant glowing Lagos signboards + awnings)
+    const shopCount = Math.max(2, Math.floor((w - 1.2) / 4.3));
+    const shopSpan = (w - 1.2) / shopCount;
+    for (let fi = 0; fi < 2; fi++) {
+      const zSign = fi === 0 ? 1 : -1;
+      const rotY = fi === 0 ? 0 : Math.PI;
       const faceZ = zSign * (d / 2);
 
-      // Ground-floor shop shutters + glowing Nigerian signboards + sloped awnings
       for (let s = 0; s < shopCount; s++) {
-        const sx = -w / 2 + 0.7 + shopSpan * (s + 0.5);
+        const sx = -w / 2 + 0.6 + shopSpan * (s + 0.5);
         const sw = Math.min(3.2, shopSpan - 0.5);
 
-        // Metal roll-up shutter door
-        const shutter = new THREE.Mesh(
-          new THREE.BoxGeometry(sw, 2.25, 0.12),
-          M.shutterMat
-        );
-        shutter.position.set(sx, 1.25, faceZ + zSign * 0.04);
+        const shutter = new THREE.Mesh(new THREE.BoxGeometry(sw, 2.2, 0.12), M.shutterMat);
+        shutter.position.set(sx, 1.2, faceZ + zSign * 0.04);
         group.add(shutter);
 
-        // Authentic Nigerian shop fascia signboard above shutter
         const signMat = assets.getShopSignMaterial(signIndex + s + fi * 3);
-        const sign = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.25, 0.68, 0.12), signMat);
-        sign.position.set(sx, 2.72, faceZ + zSign * 0.14);
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.22, 0.66, 0.12), signMat);
+        sign.position.set(sx, 2.66, faceZ + zSign * 0.12);
         sign.rotation.y = rotY;
         group.add(sign);
 
-        // Colored metal/fabric shop veranda canopy/awning
-        if (rand() < 0.75) {
+        if (rand() < 0.72) {
           const awMat = M.awningMats[(signIndex + s) % M.awningMats.length];
-          const awning = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.3, 0.08, 1.15), awMat);
-          awning.position.set(sx, 2.34, faceZ + zSign * 0.56);
+          const awning = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.25, 0.07, 1.1), awMat);
+          awning.position.set(sx, 2.3, faceZ + zSign * 0.55);
           awning.rotation.x = zSign * 0.22;
           group.add(awning);
         }
       }
 
-      // Upper-floor balconies + burglar-proof windows + AC units
-      const winCount = Math.max(2, Math.floor((w - 1.2) / 3.0));
-      const winMat = rand() < 0.35 ? M.winMatGen : M.winMat;
-
+      // Upper-floor crowded corridor balconies + burglar-proof windows
+      const winCount = Math.max(2, Math.floor((w - 1.2) / 3.1));
       for (let f = 1; f < floors; f++) {
         const fy = f * floorH;
-
-        // Protruding concrete balcony with wrought-iron balustrade on front face
-        if (fi === 0 && w >= 7) {
-          const balcW = w * 0.68;
-          const balcD = 1.05;
-          const deck = new THREE.Mesh(
-            new THREE.BoxGeometry(balcW, 0.16, balcD),
-            M.concreteTrimMat
-          );
-          deck.position.set(0, fy + 0.08, faceZ + zSign * (balcD / 2));
+        if (fi === 0 && w >= 8) {
+          const balcW = w * 0.74;
+          const balcD = 1.0;
+          const deck = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.14, balcD), M.concreteTrimMat);
+          deck.position.set(0, fy + 0.07, faceZ + zSign * (balcD / 2));
           group.add(deck);
 
-          // Top handrail + mid bar + vertical iron posts
           const railZ = faceZ + zSign * (balcD - 0.08);
-          const topRail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.07, 0.07), M.ironMat);
-          topRail.position.set(0, fy + 1.05, railZ);
+          const topRail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.06, 0.06), M.ironMat);
+          topRail.position.set(0, fy + 1.0, railZ);
           group.add(topRail);
-
-          const midRail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.05, 0.05), M.ironMat);
-          midRail.position.set(0, fy + 0.56, railZ);
+          const midRail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.04, 0.04), M.ironMat);
+          midRail.position.set(0, fy + 0.52, railZ);
           group.add(midRail);
-
-          const nPosts = 4;
-          const postGeo = new THREE.BoxGeometry(0.05, 0.96, 0.05);
-          for (let p = 0; p <= nPosts; p++) {
-            const px = -balcW / 2 + (balcW * p) / nPosts;
-            const post = new THREE.Mesh(postGeo, M.ironMat);
-            post.position.set(px, fy + 0.56, railZ);
+          for (let p = 0; p <= 4; p++) {
+            const post = new THREE.Mesh(new THREE.BoxGeometry(0.04, 0.94, 0.04), M.ironMat);
+            post.position.set(-balcW / 2 + (balcW * p) / 4, fy + 0.52, railZ);
             group.add(post);
           }
         }
 
-        // Burglar-proof windows along upper storey
         for (let wi = 0; wi < winCount; wi++) {
           const wx = -w / 2 + 1.3 + ((w - 2.6) * wi) / Math.max(1, winCount - 1);
-          const win = new THREE.Mesh(new THREE.BoxGeometry(1.35, 1.45, 0.1), winMat);
-          win.position.set(wx, fy + 1.65, faceZ + zSign * 0.05);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.4, 0.1), M.winMat);
+          win.position.set(wx, fy + 1.6, faceZ + zSign * 0.05);
           win.rotation.y = rotY;
           group.add(win);
-
-          if (wi === 0 && rand() < 0.55) {
-            this._addACUnit(group, wx + 0.95, fy + 1.3, faceZ + zSign * 0.18, rotY);
-          }
         }
       }
     }
 
-    // Side-face windows (so buildings look complete from every angle!)
-    const sideWinCount = Math.max(1, Math.floor((d - 2) / 3.4));
-    for (const xSign of [-1, 1]) {
-      for (let f = 1; f < floors; f++) {
-        for (let wi = 0; wi < sideWinCount; wi++) {
-          const wz = -d / 2 + 1.6 + ((d - 3.2) * wi) / Math.max(1, sideWinCount - 1);
-          const win = new THREE.Mesh(new THREE.BoxGeometry(1.25, 1.35, 0.1), M.winMat);
-          win.position.set(xSign * (w / 2 + 0.04), f * floorH + 1.65, wz);
-          win.rotation.y = xSign > 0 ? Math.PI / 2 : -Math.PI / 2;
-          group.add(win);
-        }
-      }
-    }
+    // Rusted pitched corrugated zinc roof
+    this._addPitchedRoof(group, w, d, h, roofColor);
 
-    // Pitched corrugated zinc roof (or flat concrete parapet roof on commercial blocks)
-    if (floors <= 3 || rand() < 0.65) {
-      this._addPitchedZincRoof(group, w, d, h, roofColor);
-    } else {
-      // Concrete parapet + rooftop GeePee tank
-      const parapet = new THREE.Mesh(
-        new THREE.BoxGeometry(w + 0.3, 0.75, d + 0.3),
-        M.concreteTrimMat
-      );
-      parapet.position.y = h + 0.35;
-      group.add(parapet);
-      this._addGeePeeTank(group, w * 0.22, h + 0.1, -d * 0.18, false);
-    }
-
-    // Ground-side GeePee tank on metal stanchion for residential buildings
-    if (rand() < 0.42 && w > 7) {
-      this._addGeePeeTank(group, w / 2 + 0.95, 0, -d / 2 + 1.2, true);
+    // Street-side black GeePee tank on metal stanchion
+    if (rand() < 0.35) {
+      this._addGeePeeTank(group, w / 2 + 0.9, 0, -d / 2 + 1.2, true);
     }
 
     group.position.set(x, 0, z);
-    this.buildingData.push({ x, z, w, d, h, district, kind: 'mainland' });
+    this.buildingData.push({ x, z, w, d, h, region: 'ghetto', kind: 'face_me' });
     return group;
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 2. Victoria Island / Lekki Glass Skyscraper Tower                        */
+  /* 3. FIRST CLASS REGION (Lekki Phase 1 / VI) — Duplexes & Glass Towers     */
   /* ------------------------------------------------------------------------ */
 
-  _makeGlassTower(x, z, w, d, floors, rand, district) {
+  _makeFirstClassGlassTower(x, z, w, d, floors) {
     const M = this._mats;
-    const floorH = 3.5;
-    const h = floors * floorH;
+    const h = floors * 3.6;
+    const podH = 6.4;
     const group = new THREE.Group();
 
-    // Stone/concrete podium lobby (2 storeys)
-    const podH = 6.2;
     const podMat = assets.createPBRMaterial('concrete_wall', {
-      color: '#cfd4d8',
-      repeatX: 3,
-      repeatY: 2,
-      roughness: 0.75,
-      metalness: 0.08,
-      normalScale: 0.5,
-      cacheKey: 'lagos_vi_podium',
+      color: '#cfd4d8', repeatX: 3, repeatY: 2, roughness: 0.74, metalness: 0.08, normalScale: 0.45, cacheKey: 'lagos_vi_podium',
     });
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(w + 1.4, podH, d + 1.4), podMat);
+
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, podH, d + 1.6), podMat);
     podium.position.y = podH / 2;
     podium.castShadow = true;
     podium.receiveShadow = true;
     group.add(podium);
 
-    // Glass entrance canopy
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.22, 2.2), M.viCanopyMat);
-    canopy.position.set(0, 3.8, (d + 1.4) / 2 + 1.0);
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.22, 2.4), M.viCanopyMat);
+    canopy.position.set(0, 3.8, (d + 1.6) / 2 + 1.1);
     group.add(canopy);
 
-    // Reflective glass curtain-wall shaft (shared pooled material -> 1 draw call!)
     const shaftH = h - podH;
     const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, shaftH, d), M.towerMat);
     shaft.position.y = podH + shaftH / 2;
@@ -528,7 +514,6 @@ export default class WorldBuilder {
     shaft.receiveShadow = true;
     group.add(shaft);
 
-    // Architectural metallic vertical corner fins + crown parapet
     const finGeo = new THREE.BoxGeometry(0.65, h + 1.2, 0.65);
     for (const [fx, fz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
       const fin = new THREE.Mesh(finGeo, podMat);
@@ -536,396 +521,386 @@ export default class WorldBuilder {
       group.add(fin);
     }
 
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 1.3, d + 0.5), podMat);
-    crown.position.y = h + 0.65;
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 1.4, d + 0.5), podMat);
+    crown.position.y = h + 0.7;
     group.add(crown);
 
-    // Rooftop mechanical penthouse + telecom spire
-    const mech = new THREE.Mesh(new THREE.BoxGeometry(w * 0.45, 2.6, d * 0.45), podMat);
-    mech.position.y = h + 2.4;
-    group.add(mech);
-
-    if (floors >= 8) {
-      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 8, 8), M.ironMat);
-      spire.position.y = h + 7.5;
+    if (floors >= 9) {
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 8, 7), M.ironMat);
+      spire.position.y = h + 5.5;
       group.add(spire);
       const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), M.beaconMat);
-      beacon.position.y = h + 11.6;
+      beacon.position.y = h + 9.6;
       group.add(beacon);
     }
 
     group.position.set(x, 0, z);
-    this.buildingData.push({ x, z, w: w + 1.4, d: d + 1.4, h, district, kind: 'tower' });
+    this.buildingData.push({ x, z, w: w + 1.6, d: d + 1.6, h, region: 'first_class', kind: 'tower' });
     return group;
   }
 
-  /* ------------------------------------------------------------------------ */
-  /* 3. Lekki Modern Duplex                                                   */
-  /* ------------------------------------------------------------------------ */
-
-  _makeLekkiDuplex(x, z, w, d, rand, district) {
+  _makeFirstClassDuplex(x, z, w, d, rand) {
     const M = this._mats;
     const h = 7.4;
     const group = new THREE.Group();
-    const wallColor = LEKKI_WALL_COLORS[Math.floor(rand() * LEKKI_WALL_COLORS.length)];
+    const wallColor = FIRST_CLASS_WALLS[Math.floor(rand() * FIRST_CLASS_WALLS.length)];
+    const roofColor = ZINC_ROOFS_CLEAN[Math.floor(rand() * ZINC_ROOFS_CLEAN.length)];
     const wallMat = assets.createPBRMaterial('concrete_wall', {
-      color: wallColor,
-      repeatX: 2,
-      repeatY: 2,
-      roughness: 0.78,
-      normalScale: 0.45,
-      cacheKey: `lekki_wall_${wallColor}`,
+      color: wallColor, repeatX: 2, repeatY: 2, roughness: 0.76, normalScale: 0.4, cacheKey: `fc_wall_${wallColor}`,
     });
 
-    // Main two-storey house volume
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
 
-    // Cantilevered upper floor balcony box + dark glass balustrade
     const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 3.3, 1.4), wallMat);
     upperBox.position.set(-w * 0.14, 5.4, d / 2 + 0.6);
-    upperBox.castShadow = true;
     group.add(upperBox);
 
     const glassRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 1.0, 0.08), M.glassRailMat);
     glassRail.position.set(w * 0.3, 4.35, d / 2 + 1.0);
     group.add(glassRail);
 
-    // Wide modern windows
     for (const wx of [-w * 0.25, w * 0.25]) {
       for (const wy of [1.8, 5.4]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.6, 0.1), M.winMatGen);
+        const win = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.6, 0.1), M.winMatPowered);
         win.position.set(wx, wy, d / 2 + 0.06);
         group.add(win);
       }
     }
 
-    // Modern dark slate pitched roof
-    this._addPitchedZincRoof(group, w, d, h, '#303940');
+    this._addPitchedRoof(group, w, d, h, roofColor);
 
-    // Perimeter low-front estate fence with dark iron security gate (leaving gap!)
-    const wallH = 2.0;
-    const gateW = 3.8;
-    const sideW = Math.max(1, (w + 3 - gateW) / 2);
+    // Private compound GeePee tank + soundproof green Mikano backup generator tucked neatly inside compound!
+    this._addGeePeeTank(group, w / 2 + 1.0, 0, -d / 2 + 1.4, true);
+    const mikano = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 1.1), M.mikanoMat);
+    mikano.position.set(-w / 2 - 1.2, 0.62, -d / 2 + 1.5);
+    group.add(mikano);
+
+    // Gated estate front wall (with drive-in steel gate)
+    const fWallH = 2.1;
+    const gateW = 4.2;
+    const sideW = Math.max(1.2, (w + 3.6 - gateW) / 2);
     for (const s of [-1, 1]) {
-      const fWall = new THREE.Mesh(new THREE.BoxGeometry(sideW, wallH, 0.28), wallMat);
-      fWall.position.set(s * (gateW / 2 + sideW / 2), wallH / 2, d / 2 + 2.2);
-      fWall.castShadow = true;
-      group.add(fWall);
+      const fw = new THREE.Mesh(new THREE.BoxGeometry(sideW, fWallH, 0.32), wallMat);
+      fw.position.set(s * (gateW / 2 + sideW / 2), fWallH / 2, d / 2 + 3.2);
+      group.add(fw);
     }
-    const gate = new THREE.Mesh(new THREE.BoxGeometry(gateW, wallH + 0.15, 0.12), M.ironMat);
-    gate.position.set(0, wallH / 2, d / 2 + 2.2);
+    const gate = new THREE.Mesh(new THREE.BoxGeometry(gateW, fWallH + 0.15, 0.12), M.ironMat);
+    gate.position.set(0, fWallH / 2, d / 2 + 3.2);
     group.add(gate);
 
-    this._addGeePeeTank(group, w / 2 + 0.9, 0, -d / 2 + 1.2, true);
-
     group.position.set(x, 0, z);
-    this.buildingData.push({ x, z, w, d, h, district, kind: 'duplex' });
+    this.buildingData.push({ x, z, w: w + 1.0, d: d + 1.0, h, region: 'first_class', kind: 'duplex' });
     return group;
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 4. Iconic NNPC Mega Filling Station (Ikeja/Mainland Corner)              */
+  /* 4. CELEBRITIES REGION (Banana Island / Ikoyi) — Billionaire Mansions     */
   /* ------------------------------------------------------------------------ */
 
-  _makeFillingStationBlock(cx, cz, blockSize, district) {
+  _buildCelebrityMansionBlock(cx, cz, blockSize, rand) {
+    const M = this._mats;
+    const g = new THREE.Group();
+
+    // Manicured emerald estate lawn + travertine paved circular driveway
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2), M.luxuryLawnMat);
+    lawn.rotation.x = -Math.PI / 2;
+    lawn.position.y = 0.025;
+    lawn.receiveShadow = true;
+    g.add(lawn);
+
+    const driveway = new THREE.Mesh(new THREE.PlaneGeometry(16, 22), M.courtyardPaverMat);
+    driveway.rotation.x = -Math.PI / 2;
+    driveway.position.set(0, 0.032, 12);
+    g.add(driveway);
+
+    // Grand White Marble & Glass Billionaire Villa (centered in northern half of compound)
+    const w = 26 + rand() * 5;
+    const d = 16 + rand() * 3;
+    const h = 10.6; // 3 luxury high-ceiling storeys!
+    const mz = -5.5;
+
+    const mainBody = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.marbleMat);
+    mainBody.position.set(0, h / 2, mz);
+    mainBody.castShadow = true;
+    mainBody.receiveShadow = true;
+    g.add(mainBody);
+
+    // Cantilevered architectural roof slab + gold accent cornice
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 2.6, 0.65, d + 2.6), M.marbleMat);
+    roofSlab.position.set(0, h + 0.3, mz);
+    g.add(roofSlab);
+
+    const goldCornice = new THREE.Mesh(new THREE.BoxGeometry(w + 2.7, 0.18, d + 2.7), M.goldTrimMat);
+    goldCornice.position.set(0, h + 0.02, mz);
+    g.add(goldCornice);
+
+    // Grand neoclassical entry portico with 4 tall marble columns
+    const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.55, 4.2), M.marbleMat);
+    porticoRoof.position.set(0, 7.2, mz + d / 2 + 2.0);
+    g.add(porticoRoof);
+    const colGeo = new THREE.CylinderGeometry(0.32, 0.38, 7.2, 10);
+    for (const px of [-3.8, -1.5, 1.5, 3.8]) {
+      const col = new THREE.Mesh(colGeo, M.marbleMat);
+      col.position.set(px, 3.6, mz + d / 2 + 3.5);
+      g.add(col);
+    }
+
+    // Expansive floor-to-ceiling tinted glass facade (always lit by 24/7 Estate IPP!)
+    for (const wy of [2.4, 6.2, 9.0]) {
+      const glass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 2.3, 0.14), M.mansionGlassMat);
+      glass.position.set(0, wy, mz + d / 2 + 0.05);
+      g.add(glass);
+    }
+
+    // Glowing turquoise private swimming pool + white pool deck on front terrace!
+    const poolDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 6.2), M.marbleMat);
+    poolDeck.position.set(-9.5, 0.07, 10.5);
+    g.add(poolDeck);
+    const poolWater = new THREE.Mesh(new THREE.PlaneGeometry(9.6, 4.6), M.poolWaterMat);
+    poolWater.rotation.x = -Math.PI / 2;
+    poolWater.position.set(-9.5, 0.15, 10.5);
+    g.add(poolWater);
+
+    // High White Marble Estate Perimeter Wall with Grand Gold-Trimmed Gate!
+    const wallH = 2.6;
+    const edge = blockSize / 2 - 3.0; // stays cleanly inside sidewalk
+    // Back, left, right perimeter walls
+    const backWall = new THREE.Mesh(new THREE.BoxGeometry(edge * 2, wallH, 0.4), M.marbleMat);
+    backWall.position.set(0, wallH / 2, -edge);
+    g.add(backWall);
+    for (const sx of [-1, 1]) {
+      const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.4, wallH, edge * 2), M.marbleMat);
+      sideWall.position.set(sx * edge, wallH / 2, 0);
+      g.add(sideWall);
+    }
+    // Front wall with wide 6.5m security gatehouse pillars
+    const gateW = 6.5;
+    const fSide = (edge * 2 - gateW) / 2;
+    for (const sx of [-1, 1]) {
+      const fw = new THREE.Mesh(new THREE.BoxGeometry(fSide, wallH, 0.4), M.marbleMat);
+      fw.position.set(sx * (gateW / 2 + fSide / 2), wallH / 2, edge);
+      g.add(fw);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.95, 3.6, 0.95), M.marbleMat);
+      pillar.position.set(sx * (gateW / 2 + 0.4), 1.8, edge);
+      g.add(pillar);
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.25, 1.1), M.goldTrimMat);
+      cap.position.set(sx * (gateW / 2 + 0.4), 3.65, edge);
+      g.add(cap);
+    }
+    const gate = new THREE.Mesh(new THREE.BoxGeometry(gateW, 2.7, 0.15), M.ironMat);
+    gate.position.set(0, 1.35, edge);
+    g.add(gate);
+
+    // Note: ZERO exposed GeePee tanks (24/7 central indoor piped water!)
+    g.position.set(cx, 0, cz);
+    // Register solid mansion + perimeter estate walls cleanly for collision!
+    this.buildingData.push({ x: cx, z: cz + mz, w: w + 1.0, d: d + 1.0, h, region: 'celebrities', kind: 'mansion' });
+    this.buildingData.push({ x: cx, z: cz + edge, w: edge * 2, d: 0.6, h: wallH, region: 'celebrities', kind: 'estate_wall' });
+    this.buildingData.push({ x: cx, z: cz - edge, w: edge * 2, d: 0.6, h: wallH, region: 'celebrities', kind: 'estate_wall' });
+    this.buildingData.push({ x: cx - edge, z: cz, w: 0.6, d: edge * 2, h: wallH, region: 'celebrities', kind: 'estate_wall' });
+    this.buildingData.push({ x: cx + edge, z: cz, w: 0.6, d: edge * 2, h: wallH, region: 'celebrities', kind: 'estate_wall' });
+    return g;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Hero Functional Blocks: NNPC Mega Filling Station & Oshodi Motor Park    */
+  /* ------------------------------------------------------------------------ */
+
+  _makeFillingStationBlock(cx, cz, blockSize) {
     const M = this._mats;
     const group = new THREE.Group();
 
-    // Concrete forecourt pad
-    const pad = new THREE.Mesh(
-      new THREE.PlaneGeometry(blockSize - 4.4, blockSize - 4.4),
-      M.courtyardPaverMat
-    );
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2), M.courtyardPaverMat);
     pad.rotation.x = -Math.PI / 2;
     pad.position.y = 0.03;
     pad.receiveShadow = true;
     group.add(pad);
 
-    // Glowing NNPC green-and-yellow canopy
-    const canopyGroup = new THREE.Group();
     const canopyGreen = new THREE.MeshStandardMaterial({ color: '#006837', roughness: 0.4, metalness: 0.25 });
     const canopyYellow = new THREE.MeshStandardMaterial({
-      color: '#FFD700',
-      emissive: '#ffbf00',
-      emissiveIntensity: 0,
-      roughness: 0.35,
+      color: '#FFD700', emissive: '#ffbf00', emissiveIntensity: 0, roughness: 0.35,
     });
     assets.registerNepaMaterial(canopyYellow, { maxIntensity: 0.85, generatorBacked: true });
 
-    const roof = new THREE.Mesh(new THREE.BoxGeometry(18, 1.1, 11), canopyGreen);
-    roof.position.y = 5.4;
+    const roof = new THREE.Mesh(new THREE.BoxGeometry(20, 1.1, 12), canopyGreen);
+    roof.position.set(0, 5.5, 5);
     roof.castShadow = true;
-    canopyGroup.add(roof);
+    group.add(roof);
 
-    const trim = new THREE.Mesh(new THREE.BoxGeometry(18.2, 0.38, 11.2), canopyYellow);
-    trim.position.y = 5.05;
-    canopyGroup.add(trim);
+    const trim = new THREE.Mesh(new THREE.BoxGeometry(20.2, 0.38, 12.2), canopyYellow);
+    trim.position.set(0, 5.1, 5);
+    group.add(trim);
 
-    // NNPC fascia sign on front & back of canopy
     const nnpcTex = assets.createSignBoardTexture(
-      'NNPC MEGA STATION',
-      'PMS ₦980  •  AGO ₦1,150  •  24/7 FUEL',
-      '#006837', '#FFFFFF', '#FFD700'
+      'NNPC MEGA STATION', 'PMS ₦980  •  AGO ₦1,150  •  24/7 FUEL', '#006837', '#FFFFFF', '#FFD700'
     );
     const nnpcSignMat = new THREE.MeshStandardMaterial({
-      map: nnpcTex,
-      emissiveMap: nnpcTex,
-      emissive: '#ffffff',
-      emissiveIntensity: 0,
-      roughness: 0.35,
+      map: nnpcTex, emissiveMap: nnpcTex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.35,
     });
     assets.registerNepaMaterial(nnpcSignMat, { maxIntensity: 0.8, generatorBacked: true });
     for (const zs of [-1, 1]) {
-      const sign = new THREE.Mesh(new THREE.BoxGeometry(10, 1.0, 0.14), nnpcSignMat);
-      sign.position.set(0, 5.45, zs * 5.56);
+      const sign = new THREE.Mesh(new THREE.BoxGeometry(11, 1.0, 0.14), nnpcSignMat);
+      sign.position.set(0, 5.55, 5 + zs * 6.08);
       sign.rotation.y = zs > 0 ? 0 : Math.PI;
-      canopyGroup.add(sign);
+      group.add(sign);
     }
 
-    // 4 steel support columns + fuel pump islands
-    const colGeo = new THREE.BoxGeometry(0.55, 5.0, 0.55);
-    const pumpBodyMat = new THREE.MeshStandardMaterial({ color: '#006837', roughness: 0.4, metalness: 0.3 });
-    const pumpScreenMat = new THREE.MeshStandardMaterial({
-      color: '#111111',
-      emissive: '#4caf50',
-      emissiveIntensity: 0.6,
-    });
-
-    for (const px of [-5.2, 5.2]) {
-      for (const pz of [-2.4, 2.4]) {
-        const col = new THREE.Mesh(colGeo, M.acWhiteMat);
-        col.position.set(px, 2.5, pz);
-        col.castShadow = true;
-        canopyGroup.add(col);
+    const pumpScreenMat = new THREE.MeshStandardMaterial({ color: '#111111', emissive: '#4caf50', emissiveIntensity: 0.6 });
+    for (const px of [-5.5, 5.5]) {
+      for (const pz of [2.4, 7.6]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.55, 5.1, 0.55), M.acWhiteMat);
+        col.position.set(px, 2.55, pz);
+        group.add(col);
       }
-      // Concrete pump island + 2 fuel dispensers
-      const island = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.22, 6.2), M.concreteTrimMat);
-      island.position.set(px, 0.11, 0);
-      canopyGroup.add(island);
+      const island = new THREE.Mesh(new THREE.BoxGeometry(1.7, 0.24, 6.8), M.concreteTrimMat);
+      island.position.set(px, 0.12, 5);
+      group.add(island);
 
-      for (const pz of [-1.1, 1.1]) {
-        const pump = new THREE.Mesh(new THREE.BoxGeometry(0.65, 1.65, 0.45), pumpBodyMat);
+      for (const pz of [3.7, 6.3]) {
+        const pump = new THREE.Mesh(new THREE.BoxGeometry(0.68, 1.65, 0.45), canopyGreen);
         pump.position.set(px, 1.02, pz);
-        pump.castShadow = true;
-        canopyGroup.add(pump);
-        const screen = new THREE.Mesh(new THREE.BoxGeometry(0.68, 0.32, 0.3), pumpScreenMat);
+        group.add(pump);
+        const screen = new THREE.Mesh(new THREE.BoxGeometry(0.7, 0.32, 0.3), pumpScreenMat);
         screen.position.set(px, 1.45, pz);
-        canopyGroup.add(screen);
+        group.add(screen);
       }
+      this.buildingData.push({ x: cx + px, z: cz + 5, w: 1.8, d: 6.8, h: 2.2, region: 'ghetto', kind: 'fuel_island' });
     }
-    canopyGroup.position.set(0, 0, 4.5);
-    group.add(canopyGroup);
 
-    // Station mini-mart / lube bay building at back of plot
-    const martW = 16, martD = 7, martH = 4.2;
-    const martWall = assets.createPBRMaterial('concrete_wall', {
-      color: '#ece9e1',
-      repeatX: 3,
-      repeatY: 1,
-      roughness: 0.85,
-    });
-    const mart = new THREE.Mesh(new THREE.BoxGeometry(martW, martH, martD), martWall);
-    mart.position.set(0, martH / 2, -9.5);
+    // Mini-mart building
+    const martW = 18, martD = 8, martH = 4.4;
+    const mart = new THREE.Mesh(
+      new THREE.BoxGeometry(martW, martH, martD),
+      assets.createPBRMaterial('concrete_wall', { color: '#ece9e1', repeatX: 3, repeatY: 1, cacheKey: 'nnpc_mart_wall' })
+    );
+    mart.position.set(0, martH / 2, -11.5);
     mart.castShadow = true;
-    mart.receiveShadow = true;
     group.add(mart);
 
     const martTrim = new THREE.Mesh(new THREE.BoxGeometry(martW + 0.3, 0.55, martD + 0.3), canopyGreen);
-    martTrim.position.set(0, martH + 0.2, -9.5);
+    martTrim.position.set(0, martH + 0.2, -11.5);
     group.add(martTrim);
 
-    const martGlass = new THREE.Mesh(new THREE.BoxGeometry(8, 2.6, 0.12), M.winMatGen);
-    martGlass.position.set(0, 1.6, -9.5 + martD / 2 + 0.05);
-    group.add(martGlass);
-
-    // Tall price totem pylon on street corner
-    const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.8, 9.5, 0.55), canopyGreen);
-    pylon.position.set(-13.5, 4.75, 12.5);
-    pylon.castShadow = true;
+    const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.9, 10, 0.6), canopyGreen);
+    pylon.position.set(-17, 5, 16);
     group.add(pylon);
-    const pylonSign = new THREE.Mesh(new THREE.BoxGeometry(1.9, 2.4, 0.62), canopyYellow);
-    pylonSign.position.set(-13.5, 7.6, 12.5);
-    group.add(pylonSign);
+    this.buildingData.push({ x: cx - 17, z: cz + 16, w: 2.0, d: 0.8, h: 10, region: 'ghetto', kind: 'pylon' });
 
     group.position.set(cx, 0, cz);
-    this.buildingData.push({
-      x: cx, z: cz - 9.5, w: martW, d: martD, h: martH, district, kind: 'station',
-    });
+    this.buildingData.push({ x: cx, z: cz - 11.5, w: martW, d: martD, h: martH, region: 'ghetto', kind: 'station' });
     return group;
   }
 
-  /* ------------------------------------------------------------------------ */
-  /* 5. Oshodi Motor Park & Community Borehole Hub                            */
-  /* ------------------------------------------------------------------------ */
-
-  _makeMotorParkBlock(cx, cz, blockSize, district) {
+  _makeMotorParkBlock(cx, cz, blockSize) {
     const M = this._mats;
     const group = new THREE.Group();
 
     const parkAsphalt = assets.createPBRMaterial('asphalt', {
-      color: '#5a5d62',
-      repeatX: 6,
-      repeatY: 6,
-      roughness: 0.92,
-      cacheKey: 'lagos_motor_park_asphalt',
+      color: '#5a5d62', repeatX: 6, repeatY: 6, roughness: 0.92, cacheKey: 'lagos_motor_park_asphalt',
     });
-    const pad = new THREE.Mesh(
-      new THREE.PlaneGeometry(blockSize - 4.4, blockSize - 4.4),
-      parkAsphalt
-    );
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2), parkAsphalt);
     pad.rotation.x = -Math.PI / 2;
     pad.position.y = 0.03;
     pad.receiveShadow = true;
     group.add(pad);
 
-    // Overhead entrance gantry sign: OSHODI MOTOR PARK
     const gantryTex = assets.createSignBoardTexture(
-      'OSHODI MOTOR PARK',
-      'DANFO • KEKE • OKADA — CMS • LEKKI • IKEJA • MUSHIN',
-      '#1B5E20', '#FFD700', '#FFFFFF'
+      'OSHODI MOTOR PARK', 'DANFO • KEKE • OKADA — MUSHIN • LEKKI • EPE', '#1B5E20', '#FFD700', '#FFFFFF'
     );
     const gantryMat = new THREE.MeshStandardMaterial({
-      map: gantryTex,
-      emissiveMap: gantryTex,
-      emissive: '#ffffff',
-      emissiveIntensity: 0,
-      roughness: 0.4,
+      map: gantryTex, emissiveMap: gantryTex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.4,
     });
     assets.registerNepaMaterial(gantryMat, { maxIntensity: 0.85, generatorBacked: true });
 
-    for (const px of [-6.5, 6.5]) {
-      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.22, 5.2, 8), M.ironMat);
-      post.position.set(px, 2.6, 14.5);
-      post.castShadow = true;
+    for (const px of [-7.5, 7.5]) {
+      const post = new THREE.Mesh(new THREE.CylinderGeometry(0.2, 0.24, 5.4, 7), M.ironMat);
+      post.position.set(px, 2.7, 19);
       group.add(post);
+      this.buildingData.push({ x: cx + px, z: cz + 19, w: 0.6, d: 0.6, h: 5.4, region: 'ghetto', kind: 'post' });
     }
-    const board = new THREE.Mesh(new THREE.BoxGeometry(13.6, 1.5, 0.24), gantryMat);
-    board.position.set(0, 4.9, 14.5);
+    const board = new THREE.Mesh(new THREE.BoxGeometry(15.6, 1.6, 0.24), gantryMat);
+    board.position.set(0, 5.0, 19);
     group.add(board);
 
-    // 2 covered passenger waiting shelters
     const zincMat = assets.createPBRMaterial('zinc_roof', {
-      color: '#7D2B1F',
-      repeatX: 4,
-      repeatY: 2,
-      roughness: 0.65,
-      metalness: 0.35,
+      color: '#7D2B1F', repeatX: 4, repeatY: 2, roughness: 0.65, metalness: 0.35, cacheKey: 'lagos_zinc_#7D2B1F',
     });
-    for (const sx of [-11, 11]) {
-      const roof = new THREE.Mesh(new THREE.BoxGeometry(4.5, 0.16, 14), zincMat);
-      roof.position.set(sx, 3.1, -2);
-      roof.castShadow = true;
+    for (const sx of [-15, 15]) {
+      const roof = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.16, 16), zincMat);
+      roof.position.set(sx, 3.2, -1);
       group.add(roof);
-      for (const pz of [-7.5, -2, 3.5]) {
-        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 3.1, 8), M.ironMat);
-        post.position.set(sx, 1.55, pz);
+      for (const pz of [-7.5, -1, 5.5]) {
+        const post = new THREE.Mesh(new THREE.CylinderGeometry(0.09, 0.09, 3.2, 6), M.ironMat);
+        post.position.set(sx, 1.6, pz);
         group.add(post);
       }
     }
 
-    // Community Borehole Water Station (two elevated GeePee tanks + tap wall + yellow 25L kegs!)
-    const boreGroup = new THREE.Group();
-    this._addGeePeeTank(boreGroup, -1.1, 0, 0, true);
-    this._addGeePeeTank(boreGroup, 1.1, 0, 0, true);
-
-    const tapWall = new THREE.Mesh(new THREE.BoxGeometry(3.6, 1.5, 0.45), M.concreteTrimMat);
-    tapWall.position.set(0, 0.75, 1.35);
-    tapWall.castShadow = true;
-    boreGroup.add(tapWall);
-
-    // 3 metallic brass/steel taps + concrete drain trough
-    for (const tx of [-1.0, 0, 1.0]) {
-      const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.04, 0.04, 0.35, 6), M.ironMat);
-      pipe.rotation.x = Math.PI / 2;
-      pipe.position.set(tx, 0.95, 1.7);
-      boreGroup.add(pipe);
-    }
-
-    // Waiting yellow 25L Lagos water kegs queued at the borehole!
-    const kegMat = new THREE.MeshStandardMaterial({ color: '#FBC02D', roughness: 0.42, metalness: 0.05 });
-    const capMat = new THREE.MeshStandardMaterial({ color: '#D32F2F', roughness: 0.5 });
-    for (const [kx, kz, kr] of [[-1.0, 2.2, 0.2], [-0.2, 2.4, -0.4], [0.85, 2.15, 0.5], [1.5, 2.5, 0.1]]) {
-      const keg = new THREE.Group();
-      const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.24), kegMat);
-      body.position.y = 0.23;
-      body.castShadow = true;
-      keg.add(body);
-      const cap = new THREE.Mesh(new THREE.CylinderGeometry(0.045, 0.045, 0.08, 8), capMat);
-      cap.position.set(0.06, 0.50, 0);
-      keg.add(cap);
-      keg.position.set(kx, 0, kz);
-      keg.rotation.y = kr;
-      boreGroup.add(keg);
-    }
-
-    const boreTex = assets.createSignBoardTexture(
-      'COMMUNITY BOREHOLE',
-      'FETCH WATER ₦50 / 25L KEG  •  MAI RUWA AVAILABLE',
-      '#0277BD', '#FFFFFF', '#FFD700'
-    );
-    const boreSign = new THREE.Mesh(
-      new THREE.BoxGeometry(3.8, 0.85, 0.12),
-      new THREE.MeshStandardMaterial({ map: boreTex, roughness: 0.45 })
-    );
-    boreSign.position.set(0, 2.1, 1.38);
-    boreGroup.add(boreSign);
-
-    boreGroup.position.set(0, 0, -12.5);
-    group.add(boreGroup);
+    // Large Commercial Community Borehole Hub at back of Oshodi Park!
+    this._addCommunityBorehole(group, 0, -16, true);
+    this.buildingData.push({ x: cx, z: cz - 16, w: 4.0, d: 3.4, h: 4.2, region: 'ghetto', kind: 'borehole' });
 
     group.position.set(cx, 0, cz);
-    this.buildingData.push({
-      x: cx, z: cz - 12.5, w: 4.0, d: 3.0, h: 4.0, district, kind: 'borehole',
-    });
     return group;
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Build Full Lagos City Grid                                               */
+  /* Build Expanded 12x12 Four-Region Lagos World                             */
   /* ------------------------------------------------------------------------ */
 
   build(options = {}) {
     const {
-      gridCols  = 8,
-      gridRows  = 8,
-      blockSize = 40,
-      roadWidth = 10,
+      gridCols  = LAGOS_MAP_CONFIG.gridCols,
+      gridRows  = LAGOS_MAP_CONFIG.gridRows,
+      blockSize = LAGOS_MAP_CONFIG.blockSize,
+      roadWidth = LAGOS_MAP_CONFIG.roadWidth,
     } = options;
 
     this._cityConfig = { gridCols, gridRows, blockSize, roadWidth };
     this._initSharedMaterials();
 
-    const rand = mulberry32(0x4A11A01);
+    const rand = mulberry32(0x4A11A09);
     const step = blockSize + roadWidth;
     const offX = -(gridCols - 1) * step / 2;
     const offZ = -(gridRows - 1) * step / 2;
-
     let signCounter = 0;
 
     for (let r = 0; r < gridRows; r++) {
       for (let c = 0; c < gridCols; c++) {
         const cx = offX + c * step;
         const cz = offZ + r * step;
-        const district = this._districtForCell(r, c, gridRows, gridCols);
-        this.districts.push({ r, c, cx, cz, district });
+        const reg = getRegionForCell(r, c, gridRows, gridCols);
+        this.districts.push({ r, c, cx, cz, region: reg.id, district: reg.name });
 
-        // Special Hero Functional Blocks!
-        if (r === 2 && c === 4) {
-          this._group.add(this._makeFillingStationBlock(cx, cz, blockSize, district));
-          continue;
-        }
-        if (r === 4 && c === 3) {
-          this._group.add(this._makeMotorParkBlock(cx, cz, blockSize, district));
+        // 1. RURAL REGION (NW: Epe / Ibeju Outskirts)
+        if (reg.id === 'rural') {
+          this._group.add(this._buildRuralBlock(cx, cz, rand, r, c));
           continue;
         }
 
-        // Paved concrete/interlocking inner block courtyard pad
+        // 2. CELEBRITIES REGION (SE: Banana Island / Ikoyi)
+        if (reg.id === 'celebrities') {
+          this._group.add(this._buildCelebrityMansionBlock(cx, cz, blockSize, rand));
+          continue;
+        }
+
+        // Hero functional blocks inside GHETTO Mainland (NE)
+        if (r === 2 && c === 8) {
+          this._group.add(this._makeFillingStationBlock(cx, cz, blockSize));
+          continue;
+        }
+        if (r === 4 && c === 7) {
+          this._group.add(this._makeMotorParkBlock(cx, cz, blockSize));
+          continue;
+        }
+
+        // Courtyard pad for urban blocks
         const pad = new THREE.Mesh(
-          new THREE.PlaneGeometry(blockSize - 4.4, blockSize - 4.4),
+          new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2),
           this._mats.courtyardPaverMat
         );
         pad.rotation.x = -Math.PI / 2;
@@ -933,54 +908,56 @@ export default class WorldBuilder {
         pad.receiveShadow = true;
         this._group.add(pad);
 
-        // Victoria Island & Lekki (South waterfront rows)
-        if (district === 'Victoria Island' || district === 'Lekki') {
-          if (district === 'Victoria Island' || (r === gridRows - 1 && c % 2 === 0)) {
-            // 1-2 Glass Skyscraper Towers per block
-            const w = 13 + rand() * 5;
-            const d = 13 + rand() * 5;
-            const floors = 6 + Math.floor(rand() * 7); // 6..12 storeys
-            this._group.add(this._makeGlassTower(cx - 4 + rand() * 8, cz - 2 + rand() * 4, w, d, floors, rand, district));
+        // 3. FIRST CLASS REGION (SW: Lekki Phase 1 / Victoria Island)
+        if (reg.id === 'first_class') {
+          if (r >= gridRows - 2 || (c <= 2 && (r + c) % 2 === 0)) {
+            // Victoria Island Reflective Glass Skyscraper Tower
+            const w = 16 + rand() * 5;
+            const d = 16 + rand() * 5;
+            const floors = 7 + Math.floor(rand() * 7);
+            this._group.add(this._makeFirstClassGlassTower(cx, cz, w, d, floors));
           } else {
-            // 2 Lekki Modern Duplexes with paved compounds
-            for (const dx of [-8.5, 8.5]) {
-              const w = 10.5 + rand() * 2.2;
-              const d = 11.0 + rand() * 2.5;
-              this._group.add(this._makeLekkiDuplex(cx + dx, cz - 1.5 + rand() * 3, w, d, rand, district));
+            // 2 Modern Gated Lekki Duplexes with private GeePee tanks & Mikano gens
+            for (const dx of [-11.5, 11.5]) {
+              const w = 13 + rand() * 2.5;
+              const d = 14 + rand() * 2.5;
+              this._group.add(this._makeFirstClassDuplex(cx + dx, cz - 2, w, d, rand));
             }
           }
           continue;
         }
 
-        // Mainland Blocks (Mushin / Oshodi / Ikeja / Yaba): 2x2 realistic Lagos buildings
+        // 4. GHETTO REGION (NE: Ajegunle / Mushin) — Dense 2x2 Face-Me-I-Face-You Compounds!
         const subOffsets = [
-          [-8.8, -8.8],
-          [8.8, -8.8],
-          [-8.8, 8.8],
-          [8.8, 8.8],
+          [-11.5, -11.5],
+          [ 11.5, -11.5],
+          [-11.5,  11.5],
+          [ 11.5,  11.5],
         ];
         for (const [ox, oz] of subOffsets) {
-          // Leave occasional open market/compound courtyard (~15% chance)
-          if (rand() < 0.14) continue;
-          const w = 10.5 + rand() * 3.8;
-          const d = 10.0 + rand() * 3.6;
-          const maxFloors = district === 'Ikeja' || district === 'Yaba' ? 5 : 3;
-          const floors = 2 + Math.floor(rand() * (maxFloors - 1));
-          const b = this._makeMainlandBuilding(
+          if (rand() < 0.10) {
+            // Open ghetto street-corner commercial borehole with GeePee tanks & yellow kegs!
+            const bhGroup = new THREE.Group();
+            this._addCommunityBorehole(bhGroup, cx + ox, cz + oz, true);
+            this._group.add(bhGroup);
+            this.buildingData.push({ x: cx + ox, z: cz + oz, w: 4.0, d: 3.4, h: 4.2, region: 'ghetto', kind: 'borehole' });
+            continue;
+          }
+          const w = 13.5 + rand() * 3.8;
+          const d = 12.5 + rand() * 3.5;
+          const floors = 2 + Math.floor(rand() * 2); // 2-3 storeys
+          this._group.add(this._makeGhettoBuilding(
             cx + ox + (rand() - 0.5) * 1.4,
             cz + oz + (rand() - 0.5) * 1.4,
-            w, d, floors, rand, signCounter, district
-          );
+            w, d, floors, rand, signCounter
+          ));
           signCounter += 2;
-          this._group.add(b);
         }
       }
     }
 
-    // Collapse ~12,000 individual architectural sub-meshes into ~35 batched
-    // draw calls for silky-smooth mobile 60fps performance!
-    assets.batchStaticGroup(this._group, { quadrants: false });
-
+    // Batch into 4 regional spatial quadrants (cellSize = 430) for crisp mobile frustum culling!
+    assets.batchStaticGroup(this._group, { quadrants: true, cellSize: 430 });
     return this._group;
   }
 

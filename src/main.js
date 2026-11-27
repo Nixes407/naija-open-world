@@ -18,6 +18,8 @@ import CharacterCreator from './ui/CharacterCreator.js';
 import PlayerState from './systems/PlayerState.js';
 import StatsHUD from './ui/StatsHUD.js';
 import MiniMap from './ui/MiniMap.js';
+import RegionHUD from './ui/RegionHUD.js';
+import { LAGOS_MAP_CONFIG, LAGOS_REGIONS } from './world/LagosRegions.js';
 
 /**
  * main.js
@@ -79,12 +81,12 @@ const fullscreen = new FullscreenManager(
   orientationGuard
 );
 
-// ── Build Lagos city ──
+// ── Build expanded 4-Region 1,300m Lagos city (12x12 blocks) ──
 const CITY_CONFIG = {
-  gridCols:  8,
-  gridRows:  8,
-  blockSize: 40,
-  roadWidth: 10,
+  gridCols:  LAGOS_MAP_CONFIG.gridCols,
+  gridRows:  LAGOS_MAP_CONFIG.gridRows,
+  blockSize: LAGOS_MAP_CONFIG.blockSize,
+  roadWidth: LAGOS_MAP_CONFIG.roadWidth,
 };
 
 const worldBuilder = new WorldBuilder(
@@ -98,16 +100,15 @@ const roadNetwork = new RoadNetwork(
 );
 roadNetwork.build(CITY_CONFIG);
 
-// ── Lagos Lagoon ──
+// ── Lagos Lagoon (cleanly south of 12x12 city at z = 432) ──
 const waterSystem = new WaterSystem(renderer.scene);
 waterSystem.build({
-  width:  500,
-  length: 300,
+  width:  1400,
+  length: 420,
   x:      0,
-  z:      260,
 });
 
-// ── Hero landmarks ──
+// ── Hero landmarks (all >= 35m clear of roads & blocks) ──
 const landmarks = new Landmarks(renderer.scene);
 landmarks.build({
   cityOffsetX: 0,
@@ -125,16 +126,17 @@ const ambientDetails = new AmbientDetails(
 ambientDetails.build(CITY_CONFIG);
 
 // ── Collision system ──
-// Must come AFTER the player: it adds its static colliders to the player's
-// own CANNON.World (CharacterController exposes it as the public `.world`),
-// and after every visual build so the collider positions can be derived from
-// the same CITY_CONFIG the world modules were built with.
+// Solid colliders for every building, mansion wall, market stall, bus stop,
+// borehole, parked vehicle, landmark, Lagoon seawall, and outer map border.
 const collisionSystem = new CollisionSystem(
   player.world
 );
 collisionSystem.buildCityColliders(
   CITY_CONFIG,
   worldBuilder.buildingData
+);
+collisionSystem.buildFurnitureColliders(
+  streetFurniture.colliders
 );
 collisionSystem.buildVehicleColliders(
   ambientDetails.parkedVehicles
@@ -143,7 +145,7 @@ collisionSystem.buildLandmarkColliders({
   cityOffsetX: 0,
   cityOffsetZ: 0,
 });
-collisionSystem.buildWorldBoundaries(250);
+collisionSystem.buildWorldBoundaries(635);
 
 const playerState = new PlayerState();
 const statsHUD = new StatsHUD(playerState);
@@ -151,17 +153,14 @@ const miniMap = new MiniMap(
   player,
   worldBuilder
 );
+const regionHUD = new RegionHUD(player);
 
 // Debug handle from the browser console:
-//   Naija.time.setHours(18.4)   - jump to sunset
-//   Naija.player.respawn(20, 20)
-//   Naija.renderer.setQualityTier(0)
 window.Naija = {
   renderer, input, time, player, mobileControls,
-  worldBuilder, ambientDetails, assets,
-  playerState: playerState,
-  statsHUD: statsHUD,
-  miniMap: miniMap,
+  worldBuilder, ambientDetails, streetFurniture, assets,
+  playerState, statsHUD, miniMap, regionHUD,
+  regions: LAGOS_REGIONS,
 };
 
 /* -------------------------------------------------------------------------- */
@@ -181,11 +180,15 @@ window.addEventListener('naija:toggleMap',
 /* -------------------------------------------------------------------------- */
 
 const DISTRICT_SPAWNS = {
-  Mushin: { x: -75, z: -100, yaw: Math.PI },
-  Oshodi: { x: -25, z: 25,   yaw: Math.PI },
-  Ikeja:  { x:  25, z: -50,  yaw: Math.PI },
-  VI:     { x: -75, z: 125,  yaw: 0 },
-  Lekki:  { x:  75, z: 125,  yaw: 0 },
+  // Mapped onto wide 14m roads inside the matching Lagos Region!
+  Epe:          LAGOS_REGIONS.rural.spawn,
+  Ikeja:        LAGOS_REGIONS.rural.spawn,
+  Mushin:       LAGOS_REGIONS.ghetto.spawn,
+  Oshodi:       LAGOS_REGIONS.ghetto.spawn,
+  Ajegunle:     LAGOS_REGIONS.ghetto.spawn,
+  VI:           LAGOS_REGIONS.first_class.spawn,
+  Lekki:        LAGOS_REGIONS.first_class.spawn,
+  BananaIsland: LAGOS_REGIONS.celebrities.spawn,
 };
 
 let hasCreatedCharacter = false;
@@ -210,9 +213,10 @@ async function startPlaying() {
   hasCreatedCharacter = true;
   mobileControls.enable();
 
-  // Initialize player state & reveal MiniMap
+  // Initialize player state, MiniMap & live 4-Region Lagos HUD
   playerState.init(charResult);
   miniMap.show();
+  regionHUD.show();
 
   // Apply real rigged 3D character appearance (skin, Nigerian outfit, hair, accessories)
   if (player && charResult) {
@@ -341,8 +345,10 @@ function frame(now) {
   // 2. Player: input -> physics -> capsule transform -> third-person camera.
   player.update(dt, env);
 
-  // 3. Sky, fog, sun, stars, shadows all follow the sun's position.
+  // 3. Sky, fog, sun, stars, shadows & region-aware NEPA lighting
+  const activeRegion = regionHUD.update();
   renderer.updateEnvironment(env, player.position);
+  streetFurniture.setNightFactor(env.nightFactor ?? 0, activeRegion?.power);
 
   waterSystem.update();
 
