@@ -98,19 +98,21 @@ export class InputManager {
 
     this._on(canvas, 'pointerdown', (event) => {
       this.hasInteracted = true;
+      // On touch devices, MobileControls owns touch look & joystick cleanly.
+      if (event.pointerType === 'touch') return;
       if (event.button !== 0) return;
       this.dragging = true;
       this.requestPointerLock();
     });
 
-    this._on(window, 'pointerup', () => {
+    this._on(window, 'pointerup', (event) => {
+      if (event.pointerType === 'touch') return;
       this.dragging = false;
     });
 
     this._on(window, 'mousemove', (event) => {
-      // movementX/Y is only populated while pointer-locked, so fall back to the
-      // raw client delta whenever it is missing or zero (some browsers, and the
-      // click-and-drag fallback path).
+      // Ignore synthetic mouse events on touch devices
+      if (event.sourceCapabilities?.firesTouchEvents) return;
       const clientDx = this._lastClient.x - event.clientX;
       const clientDy = this._lastClient.y - event.clientY;
       const useLock = this.pointerLocked && (event.movementX || event.movementY);
@@ -132,26 +134,8 @@ export class InputManager {
       this.wheelDelta += event.deltaY;
     }, { passive: false });
 
-    // Touch: one finger drags the camera (movement is keyboard-only for now).
-    this._on(canvas, 'touchstart', (event) => {
-      this.hasInteracted = true;
-      this.dragging = true;
-      const touch = event.touches[0];
-      this._lastClient.x = touch.clientX;
-      this._lastClient.y = touch.clientY;
-    }, { passive: true });
-
-    this._on(canvas, 'touchmove', (event) => {
-      const touch = event.touches[0];
-      this.mouseDelta.x += this._lastClient.x - touch.clientX;
-      this.mouseDelta.y += this._lastClient.y - touch.clientY;
-      this._lastClient.x = touch.clientX;
-      this._lastClient.y = touch.clientY;
-    }, { passive: true });
-
-    this._on(canvas, 'touchend', () => {
-      this.dragging = false;
-    }, { passive: true });
+    // Note: Touch look is handled exclusively by MobileControls on touch
+    // screens so left-thumb joystick and full-screen 4-way swipe never fight.
 
     /* ------------------------------ Pointer lock ----------------------------- */
     this._on(doc, 'pointerlockchange', () => {

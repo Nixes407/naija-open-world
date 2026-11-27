@@ -115,15 +115,50 @@ export default class CollisionSystem {
         }
 
         // Note: Do NOT enclose entire city blocks with solid 4-side perimeter
-        // walls or hardcode phantom road colliders — individual building
-        // footprints (registered via buildingData above) already collide
-        // accurately, keeping sidewalks, courtyards, the NNPC station, and
-        // Oshodi Motor Park freely walkable!
+        // walls — individual building footprints (registered above) already
+        // collide accurately while keeping sidewalks & courtyards walkable!
+
+        // Accurate sidewalk Bus Stop shelter colliders (matches StreetFurniture)
+        const verge = blockSize / 2 - 0.85;
+        if ((r + c) % 3 === 0 && !(r === 2 && c === 4) && !(r === 4 && c === 3)) {
+          this._addBox(cx, 1.4, cz - verge + 0.7, 2.2, 1.4, 0.9);
+        }
+
+        // NNPC Mega Filling Station fuel pump islands (r=2, c=4)
+        if (r === 2 && c === 4) {
+          this._addBox(cx - 5.2, 1.2, cz + 4.5, 0.85, 1.2, 3.1);
+          this._addBox(cx + 5.2, 1.2, cz + 4.5, 0.85, 1.2, 3.1);
+          this._addBox(cx - 13.5, 2.5, cz + 12.5, 0.95, 2.5, 0.35);
+        }
       }
     }
 
     // Southern Marina seawall boundary so player stays on land above Lagos Lagoon
     this._addBox(0, 2, 206, 360, 6, 1.8);
+  }
+
+  // ── Oriented solid colliders for every parked Lagos vehicle ──
+  buildVehicleColliders(vehicles = []) {
+    // Half-extents (width/2, height/2, length/2) in each vehicle's local frame
+    const dimsByType = {
+      danfo:  [1.22, 1.25, 2.38],
+      brt:    [1.30, 1.65, 2.72],
+      suv:    [1.20, 1.15, 2.30],
+      sedan:  [1.12, 1.05, 2.08],
+      taxi:   [1.15, 1.15, 2.15],
+      police: [1.15, 1.10, 2.22],
+      keke:   [0.72, 0.92, 1.22],
+      okada:  [0.36, 0.62, 0.88],
+    };
+
+    for (const v of vehicles) {
+      if (!v || !v.position) continue;
+      const type = v.userData?.type || 'sedan';
+      const [hw, hh, hd] = dimsByType[type] || dimsByType.sedan;
+      const body = this._addBox(v.position.x, hh, v.position.z, hw, hh, hd);
+      body.quaternion.setFromEuler(0, v.rotation.y || 0, 0);
+      if (v.userData) v.userData.colliderBody = body;
+    }
   }
 
   // ── Landmark colliders ────────────────────

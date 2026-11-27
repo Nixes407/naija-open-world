@@ -562,9 +562,14 @@ export class CharacterController {
         inputX = mob.moveX;
         inputZ = mob.moveY;
       }
+      // Intuitive 4-way mobile swipe look (raw pixel deltas from full-screen lookZone):
+      //   swipe LEFT  (dx < 0) -> cameraYaw increases -> camera pans LEFT
+      //   swipe RIGHT (dx > 0) -> cameraYaw decreases -> camera pans RIGHT
+      //   swipe UP    (dy < 0) -> cameraPitch decreases -> camera tilts UP
+      //   swipe DOWN  (dy > 0) -> cameraPitch increases -> camera tilts DOWN
       if (mob.lookDeltaX || mob.lookDeltaY) {
-        this.cameraYaw  -= mob.lookDeltaX * 0.006;
-        this.cameraPitch = Math.max(-0.32, Math.min(0.85, this.cameraPitch + mob.lookDeltaY * 0.005));
+        this.cameraYaw  -= mob.lookDeltaX * 0.0055;
+        this.cameraPitch = Math.max(-0.38, Math.min(0.92, this.cameraPitch + mob.lookDeltaY * 0.0042));
       }
       if (mob.sprint) wantsSprint = true;
       if (mob.jump)   wantsJump = true;
@@ -615,8 +620,18 @@ export class CharacterController {
     }
 
     // Sync mesh & public position vector (feet sit at body.y - 0.90)
+    // Smoothly step visual height +0.09m when on a raised block sidewalk/courtyard
     const footY = this.body.position.y - 0.90;
-    this.position.set(this.body.position.x, footY, this.body.position.z);
+    const modX = ((((this.body.position.x + 200) % 50) + 50) % 50);
+    const modZ = ((((this.body.position.z + 200) % 50) + 50) % 50);
+    const onSidewalkBlock =
+      Math.abs(this.body.position.x) < 195 &&
+      Math.abs(this.body.position.z) < 195 &&
+      modX > 5 && modX < 45 && modZ > 5 && modZ < 45;
+    const targetLift = onSidewalkBlock ? 0.09 : 0.0;
+    this._curbLift = (this._curbLift ?? 0) + (targetLift - (this._curbLift ?? 0)) * Math.min(1, safeDt * 18);
+
+    this.position.set(this.body.position.x, footY + this._curbLift, this.body.position.z);
     this.mesh.position.copy(this.position);
 
     // 4. Drive skeletal AnimationMixer

@@ -265,7 +265,9 @@ export default class RoadNetwork {
 
     // ── Block Perimeter Sidewalks, Painted Kerbs & Lagos Drainage Gutters ─
     // Built cleanly around each city block (never blocking intersections!).
-    const paveH = 0.16;
+    // No sharp vertical-wall CANNON boxes so the player walks freely between
+    // sidewalks and roadways without getting trapped on curbs.
+    const paveH = 0.09;
     const paveW = 2.0;
     const kerbW = 0.22;
     const gutterW = 0.48;
@@ -316,7 +318,7 @@ export default class RoadNetwork {
           }
 
           // Static physics collider for raised sidewalk
-          this._addPavementBody(cx, paveH / 2, pz, sideLen / 2, paveH / 2, paveW / 2);
+          // Visually steppable curb — intentionally no sharp blocking side-wall body
         }
 
         // Left & Right sidewalks (along Z)
@@ -344,8 +346,6 @@ export default class RoadNetwork {
             dummy.updateMatrix();
             slabMatrices.push(dummy.matrix.clone());
           }
-
-          this._addPavementBody(px, paveH / 2, cz, paveW / 2, paveH / 2, (sideLen - paveW * 2) / 2);
         }
       }
     }

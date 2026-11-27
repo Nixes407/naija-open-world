@@ -136,6 +136,9 @@ collisionSystem.buildCityColliders(
   CITY_CONFIG,
   worldBuilder.buildingData
 );
+collisionSystem.buildVehicleColliders(
+  ambientDetails.parkedVehicles
+);
 collisionSystem.buildLandmarkColliders({
   cityOffsetX: 0,
   cityOffsetZ: 0,
@@ -190,21 +193,22 @@ let creatorOpen = false;
 
 async function startPlaying() {
   overlay.classList.add('hidden');
-  mobileControls.enable();
 
   // Already created character: clicking canvas/overlay simply re-locks pointer!
   if (hasCreatedCharacter) {
+    mobileControls.enable();
     input.requestPointerLock();
     return;
   }
   if (creatorOpen) return;
   creatorOpen = true;
 
-  // Open character creator BEFORE locking pointer so the user can interact cleanly
+  // Open character creator BEFORE enabling full-screen mobile look zone
   const creator = new CharacterCreator();
   const charResult = await creator.open();
   creatorOpen = false;
   hasCreatedCharacter = true;
+  mobileControls.enable();
 
   // Initialize player state & reveal MiniMap
   playerState.init(charResult);

@@ -110,9 +110,12 @@ export default class MobileControls {
     });
 
     this.joystickOuter.appendChild(this.joystickKnob);
+    this.joystickOuter.style.zIndex = '10';
+    // Build full-screen camera look zone BEHIND joystick & action buttons so
+    // you can swipe ANYWHERE on screen while buttons & joystick stay crisp!
+    this._buildLookZone();
     this.root.appendChild(this.joystickOuter);
     this._buildButtons();
-    this._buildLookZone();
     this._buildTopButtons();
   }
 
@@ -153,6 +156,7 @@ export default class MobileControls {
         touchAction:  'none',
         userSelect:   'none',
         cursor:       'pointer',
+        zIndex:       '10',
         boxShadow:    '0 2px 8px rgba(0,0,0,0.5)',
         transition:   'opacity 0.2s ease, transform 0.1s ease, background 0.2s ease',
         textAlign:    'center',
@@ -203,20 +207,14 @@ export default class MobileControls {
     Object.assign(this.lookZone.style, {
       position:     'fixed',
       top:          '0',
-      right:        '0',
-      width:        '60%',
+      left:         '0',
+      width:        '100%',
       height:       '100%',
-      // Starts DISABLED. This zone covers the right 60% of the viewport at
-      // full height, which includes the dead centre of the screen where the
-      // start overlay's "Click to play" CTA lives. If it were 'auto' from
-      // construction it would swallow every tap on the overlay (and on the
-      // canvas) before the game has started, because the root sits at
-      // z-index 1000 while #overlay is trapped at z-index auto.
-      // main.js calls enable() from the start handler to turn look on.
+      zIndex:       '1',
+      // Starts DISABLED until main.js calls enable() after entering the world
       pointerEvents:'none',
       touchAction:  'none',
       userSelect:   'none',
-      // transparent — invisible to player
       background:   'transparent',
     });
 
@@ -234,23 +232,25 @@ export default class MobileControls {
     this.lookZone.addEventListener('touchmove', e => {
       for (const t of e.changedTouches) {
         if (t.identifier === this._lookTouchId) {
-          this._lookDX += (t.clientX - this._lookLastX)
-                          * 0.004;
-          this._lookDY += (t.clientY - this._lookLastY)
-                          * 0.004;
+          e.preventDefault();
+          // Raw pixel deltas — CharacterController applies crisp 4-way sensitivity once!
+          this._lookDX += (t.clientX - this._lookLastX);
+          this._lookDY += (t.clientY - this._lookLastY);
           this._lookLastX = t.clientX;
           this._lookLastY = t.clientY;
         }
       }
-    }, { passive: true });
+    }, { passive: false });
 
-    this.lookZone.addEventListener('touchend', e => {
+    const endLook = (e) => {
       for (const t of e.changedTouches) {
         if (t.identifier === this._lookTouchId) {
           this._lookTouchId = null;
         }
       }
-    }, { passive: true });
+    };
+    this.lookZone.addEventListener('touchend', endLook, { passive: true });
+    this.lookZone.addEventListener('touchcancel', endLook, { passive: true });
 
     this.root.appendChild(this.lookZone);
   }
@@ -302,7 +302,7 @@ export default class MobileControls {
       }
     }, { passive: false });
 
-    document.addEventListener('touchend', e => {
+    const endJoy = (e) => {
       for (const t of e.changedTouches) {
         if (t.identifier === this._joystickTouchId) {
           this._joystickTouchId = null;
@@ -313,7 +313,9 @@ export default class MobileControls {
             'translate(-50%, -50%)';
         }
       }
-    }, { passive: true });
+    };
+    document.addEventListener('touchend', endJoy, { passive: true });
+    document.addEventListener('touchcancel', endJoy, { passive: true });
   }
 
   _updateJoystick(touch) {
