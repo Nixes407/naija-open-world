@@ -13,6 +13,6 @@ All third-party 3D models and PBR textures bundled in **Naija Open World** are l
   - Source: https://kenney.nl/assets
 
 ## PBR Surface Textures (Diffuse, Normal, Roughness)
-- **Poly Haven** — *Asphalt 02*, *Corrugated Iron*, *Chipped Concrete*, *Concrete Pavers 02*, *Coast Sand 01*, *Wood Planks Dirt* (`public/assets/textures/`)
+- **Poly Haven** — *Asphalt 02*, *Corrugated Iron*, *Rusty Corrugated Iron*, *Damaged Plaster*, *Marble 01*, *Chipped Concrete*, *Concrete Pavers 02*, *Coast Sand 01*, *Wood Planks Dirt* (`public/assets/textures/`)
   - License: CC0 1.0 Universal
   - Source: https://polyhaven.com/textures

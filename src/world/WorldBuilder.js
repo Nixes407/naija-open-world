@@ -1,43 +1,51 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
 import { mulberry32 } from '../core/Renderer.js';
-import { getRegionForCell, getRegionAt, LAGOS_MAP_CONFIG } from './LagosRegions.js';
+import {
+  BANANA_ISLAND_GATES,
+  getRegionForCell,
+  getRegionAt,
+  LAGOS_MAP_CONFIG,
+} from './LagosRegions.js';
 
 /**
- * WorldBuilder.js (4-Region Expanded 1,300m Lagos Cityscape)
+ * WorldBuilder.js (4-Region Expanded 1,300m Lagos Cityscape + Authentic PBR)
  * ---------------------------------------------------------------------------
- * Builds 144 full 54m x 54m city blocks across 4 deeply distinct Lagos Regions:
+ * Builds 144 full 54m x 54m city blocks across 4 deeply distinct Lagos Regions
+ * using real Poly Haven CC0 3D PBR texture sets (`weathered_plaster`,
+ * `rusty_zinc`, `marble`, `concrete_wall`, `zinc_roof`, `pavers`, `wood`, `soil`):
  *
  *   1. RURAL (Epe / Ibeju, NW):
- *      Spaced single-storey red-earth & plastered bungalows with wide zinc
- *      porches, green cassava/maize farmland plots, uncompleted block fences,
- *      village market square, and shared community boreholes/wells + 25L kegs.
+ *      Spaced 1-storey weathered-plaster bungalows on red laterite plinths,
+ *      wide timber verandas, rusty corrugated zinc roofs, cassava/maize plots,
+ *      village market gazebo, and shared hand-pump wells + yellow 25L kegs.
  *
  *   2. GHETTO (Ajegunle / Mushin, NE):
- *      Ultra-dense 2-3 storey "Face-Me-I-Face-You" corridor compounds, rusty
- *      corrugated zinc roofs, ground-floor roadside shops (Mama Put, POS,
- *      Bet9ja, Salon, Cold Room), street-corner commercial boreholes + elevated
- *      GeePee tanks & yellow kegs, Oshodi Motor Park, and NNPC Mega Station.
+ *      Authentic 1-to-3 storey "Face-Me-I-Face-You" tenement compounds using
+ *      peeling `weathered_plaster` PBR & oxidized `rusty_zinc` roofs weighted
+ *      with concrete blocks, recessed central dark passageways flanked by
+ *      tenant doors, exposed PVC drain pipes, communal water drums, roadside
+ *      container kiosks & shop shutters, Oshodi Motor Park, NNPC Station, and
+ *      street-corner commercial boreholes + 25L kegs.
  *
  *   3. FIRST CLASS (Lekki Phase 1 / VI, SW):
- *      Gated modern 2-storey Lekki duplexes with interlocking paved compounds,
- *      private hidden GeePee tanks (indoor running taps), soundproof Mikano
- *      backup generators, and reflective Victoria Island glass skyscrapers.
+ *      Contemporary Afro-modernist gated 2-storey Lekki duplexes (cantilevered
+ *      concrete boxes, wood-slat accent facades, veined marble piers, frameless
+ *      glass railings, private compound GeePee tanks + green Mikano gens) and
+ *      Victoria Island reflective glass skyscrapers.
  *
  *   4. CELEBRITIES (Banana Island / Ikoyi, SE):
- *      Sprawling billionaire waterfront mansions — white marble & tinted glass
- *      villas, grand portico columns, arched estate gates, manicured emerald
- *      lawns, glowing turquoise private swimming pools, 24/7 Estate IPP lights
- *      & central indoor piped water (zero exposed water tanks!).
- *
- * Every building & wall footprint is recorded accurately in `this.buildingData`
- * so CollisionSystem & MiniMap match the real geometry to the centimeter!
+ *      Billionaire waterfront villas wrapped in real veined `marble` PBR, gold
+ *      cornices, monumental portico columns, emerald lawns, glowing turquoise
+ *      swimming pools, 24/7 Estate IPP lights, AND a continuous security
+ *      perimeter fence with 2 manned Banana Island Security Gatehouses &
+ *      animated red-and-white Boom Barriers!
  */
 
-const RURAL_WALLS = ['#C99E74', '#D7B992', '#B98C63', '#C4BCA9'];
-const GHETTO_WALLS = ['#DFCAA9', '#C9B89D', '#BFA889', '#C7BEB0', '#BFC9BA', '#D2B593'];
-const FIRST_CLASS_WALLS = ['#EFECE6', '#DFDBD2', '#E8E0CC', '#D2D5D9'];
-const ZINC_ROOFS_RUSTED = ['#7D2B1F', '#8C4227', '#5A3926', '#605B55'];
+const RURAL_WALLS       = ['#C99E74', '#D7B992', '#B98C63', '#C8BDA8'];
+const GHETTO_WALLS      = ['#D5BF9E', '#C3B198', '#B8A68C', '#AEB9AD', '#C8B0A0', '#BFC0B6'];
+const FIRST_CLASS_WALLS = ['#F2EFE9', '#E4E0D8', '#ECE6D8', '#D8DCE0'];
+const ZINC_ROOFS_RUSTED = ['#A8573B', '#8E4931', '#B56B45', '#7D422C'];
 const ZINC_ROOFS_CLEAN  = ['#303940', '#274636', '#455159'];
 
 export default class WorldBuilder {
@@ -47,8 +55,18 @@ export default class WorldBuilder {
     this._group.name = 'city';
     scene.add(this._group);
 
-    /** Exact building/structure colliders: { x, z, w, d, h, region, kind } */
+    // Separate dynamic group (NOT merged into static batch) for animated boom barriers!
+    this._gateGroup = new THREE.Group();
+    this._gateGroup.name = 'banana_island_gates';
+    scene.add(this._gateGroup);
+
+    /** Exact building/wall colliders: { x, z, w, d, h, region, kind } */
     this.buildingData = [];
+    /** Removable solid physics boxes at the 2 Banana Island Gatehouses */
+    this.estateGateBlockers = [];
+    /** Animated red/white boom barrier pivots (rotated open when player clears security) */
+    this.estateGateArms = [];
+
     this.districts = [];
     this._cityConfig = null;
     this._mats = null;
@@ -57,7 +75,7 @@ export default class WorldBuilder {
   _initSharedMaterials() {
     if (this._mats) return this._mats;
 
-    // NEPA-dependent Mainland windows (dims during NEPA blackouts!)
+    // NEPA-dependent Mainland windows
     const winTex = assets.getLagosWindowTextures();
     const winMat = new THREE.MeshStandardMaterial({
       map: winTex.map,
@@ -69,11 +87,9 @@ export default class WorldBuilder {
     });
     assets.registerNepaMaterial(winMat, { maxIntensity: 1.0, generatorBacked: false });
 
-    // Generator / Band A / 24/7 Estate IPP windows (stays lit!)
     const winMatPowered = winMat.clone();
     assets.registerNepaMaterial(winMatPowered, { maxIntensity: 1.05, generatorBacked: true });
 
-    // Victoria Island reflective glass skyscraper curtain wall
     const towerTex = assets.getGlassTowerTextures();
     const towerMat = new THREE.MeshStandardMaterial({
       map: towerTex.map,
@@ -85,7 +101,6 @@ export default class WorldBuilder {
     });
     assets.registerNepaMaterial(towerMat, { maxIntensity: 1.05, generatorBacked: true });
 
-    // Celebrity Mansion tinted architectural glass (always warm 24/7 Estate IPP!)
     const mansionGlassMat = new THREE.MeshStandardMaterial({
       color: '#1b354b',
       emissive: '#ffdca0',
@@ -95,7 +110,6 @@ export default class WorldBuilder {
     });
     assets.registerNepaMaterial(mansionGlassMat, { maxIntensity: 0.65, generatorBacked: true });
 
-    // Glowing turquoise celebrity swimming pool water!
     const poolWaterMat = new THREE.MeshStandardMaterial({
       color: '#00b4d8',
       emissive: '#0096c7',
@@ -110,20 +124,50 @@ export default class WorldBuilder {
       metalness: 0.45,
     });
 
-    const ironMat = new THREE.MeshStandardMaterial({ color: '#1e2226', roughness: 0.55, metalness: 0.72 });
+    // NEW Poly Haven CC0 Veined White Marble PBR!
+    const marbleMat = assets.createPBRMaterial('marble', {
+      color: '#f8f6f1',
+      repeatX: 3,
+      repeatY: 2,
+      roughness: 0.32,
+      metalness: 0.06,
+      normalScale: 0.35,
+      cacheKey: 'lagos_luxury_marble',
+    });
+
+    const charcoalAccentMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#2e3338',
+      repeatX: 2,
+      repeatY: 2,
+      roughness: 0.78,
+      normalScale: 0.45,
+      cacheKey: 'lagos_charcoal_accent',
+    });
+
+    const woodSlatMat = assets.createPBRMaterial('wood', {
+      color: '#9e6b3b',
+      repeatX: 3,
+      repeatY: 2,
+      roughness: 0.75,
+      normalScale: 0.7,
+      cacheKey: 'lagos_lekki_wood_slat',
+    });
+
+    const ironMat      = new THREE.MeshStandardMaterial({ color: '#1e2226', roughness: 0.55, metalness: 0.72 });
+    const darkCorridor = new THREE.MeshStandardMaterial({ color: '#131110', roughness: 0.96 });
     const tankBlackMat = new THREE.MeshStandardMaterial({ color: '#161a1f', roughness: 0.38, metalness: 0.15 });
-    const mikanoMat = new THREE.MeshStandardMaterial({ color: '#1b5e20', roughness: 0.45, metalness: 0.4 });
-    const acWhiteMat = new THREE.MeshStandardMaterial({ color: '#d8d6ce', roughness: 0.55, metalness: 0.2 });
-    const marbleMat = new THREE.MeshStandardMaterial({ color: '#f6f4ef', roughness: 0.32, metalness: 0.08 });
-    const goldTrimMat = new THREE.MeshStandardMaterial({ color: '#cfa648', roughness: 0.32, metalness: 0.78 });
-    const woodMat = assets.createPBRMaterial('wood', {
+    const drumBlueMat  = new THREE.MeshStandardMaterial({ color: '#1565c0', roughness: 0.45, metalness: 0.1 });
+    const mikanoMat    = new THREE.MeshStandardMaterial({ color: '#1b5e20', roughness: 0.45, metalness: 0.4 });
+    const acWhiteMat   = new THREE.MeshStandardMaterial({ color: '#d8d6ce', roughness: 0.55, metalness: 0.2 });
+    const goldTrimMat  = new THREE.MeshStandardMaterial({ color: '#cfa648', roughness: 0.32, metalness: 0.78 });
+    const woodMat      = assets.createPBRMaterial('wood', {
       color: '#7a5738', repeatX: 1, repeatY: 2, roughness: 0.9, cacheKey: 'wb_rural_wood',
     });
     const concreteTrimMat = assets.createPBRMaterial('concrete_wall', {
       color: '#b7afa0', repeatX: 2, repeatY: 1, roughness: 0.92, normalScale: 0.65, cacheKey: 'lagos_concrete_trim',
     });
     const blockGreyMat = assets.createPBRMaterial('concrete_wall', {
-      color: '#8e8d8a', repeatX: 2, repeatY: 1, roughness: 0.95, normalScale: 0.8, cacheKey: 'lagos_sandcrete_block',
+      color: '#888784', repeatX: 3, repeatY: 1, roughness: 0.95, normalScale: 0.85, cacheKey: 'lagos_sandcrete_block',
     });
     const courtyardPaverMat = assets.createPBRMaterial('pavers', {
       color: '#a89a84', repeatX: 6, repeatY: 6, roughness: 0.9, normalScale: 0.7, cacheKey: 'lagos_courtyard_pavers',
@@ -132,16 +176,24 @@ export default class WorldBuilder {
     const farmSoilMat = assets.createPBRMaterial('soil', {
       color: '#7a4f2c', repeatX: 4, repeatY: 4, roughness: 0.96, cacheKey: 'rural_farm_soil',
     });
+    const lateritePlinthMat = assets.createPBRMaterial('soil', {
+      color: '#a15b32', repeatX: 2, repeatY: 1, roughness: 0.96, cacheKey: 'rural_laterite_plinth',
+    });
     const cropGreenMat = new THREE.MeshStandardMaterial({ color: '#4c8c32', roughness: 0.88 });
-    const kegMat = new THREE.MeshStandardMaterial({ color: '#FBC02D', roughness: 0.42, metalness: 0.05 });
-    const capMat = new THREE.MeshStandardMaterial({ color: '#D32F2F', roughness: 0.5 });
+    const kegMat       = new THREE.MeshStandardMaterial({ color: '#FBC02D', roughness: 0.42, metalness: 0.05 });
+    const capMat       = new THREE.MeshStandardMaterial({ color: '#D32F2F', roughness: 0.5 });
 
     const awningMats = ['#b71c1c', '#1565c0', '#2e7d32', '#ef6c00', '#6a1b9a', '#00695c'].map((hex) =>
       new THREE.MeshStandardMaterial({ color: hex, roughness: 0.78, metalness: 0.05 })
     );
+    const kioskMats = ['#1565c0', '#c62828', '#2e7d32', '#f9a825'].map((hex) =>
+      assets.createPBRMaterial('rusty_zinc', {
+        color: hex, repeatX: 2, repeatY: 1, roughness: 0.65, metalness: 0.35, cacheKey: `kiosk_zinc_${hex}`,
+      })
+    );
 
     const viCanopyMat = new THREE.MeshStandardMaterial({ color: '#203a4f', roughness: 0.2, metalness: 0.65 });
-    const beaconMat = new THREE.MeshStandardMaterial({ color: '#ff1744', emissive: '#ff1744', emissiveIntensity: 1.8 });
+    const beaconMat   = new THREE.MeshStandardMaterial({ color: '#ff1744', emissive: '#ff1744', emissiveIntensity: 1.8 });
     const glassRailMat = new THREE.MeshStandardMaterial({
       color: '#1b3549', roughness: 0.18, metalness: 0.6, transparent: true, opacity: 0.78,
     });
@@ -154,10 +206,11 @@ export default class WorldBuilder {
 
     this._mats = {
       winMat, winMatPowered, towerMat, mansionGlassMat, poolWaterMat,
-      shutterMat, ironMat, tankBlackMat, mikanoMat, acWhiteMat,
-      marbleMat, goldTrimMat, woodMat, concreteTrimMat, blockGreyMat,
-      courtyardPaverMat, luxuryLawnMat, farmSoilMat, cropGreenMat,
-      kegMat, capMat, awningMats, viCanopyMat, beaconMat, glassRailMat, boreSignMat,
+      shutterMat, ironMat, darkCorridor, tankBlackMat, drumBlueMat, mikanoMat,
+      acWhiteMat, marbleMat, charcoalAccentMat, woodSlatMat, goldTrimMat, woodMat,
+      concreteTrimMat, blockGreyMat, courtyardPaverMat, luxuryLawnMat,
+      farmSoilMat, lateritePlinthMat, cropGreenMat, kegMat, capMat,
+      awningMats, kioskMats, viCanopyMat, beaconMat, glassRailMat, boreSignMat,
     };
     return this._mats;
   }
@@ -167,18 +220,19 @@ export default class WorldBuilder {
   }
 
   /* ------------------------------------------------------------------------ */
-  /* Shared Sub-Assemblies (Pitched Zinc Roof, GeePee Tank, Borehole, AC)     */
+  /* Shared Sub-Assemblies                                                    */
   /* ------------------------------------------------------------------------ */
 
-  _addPitchedRoof(parent, w, d, h, roofColor) {
-    const roofMat = assets.createPBRMaterial('zinc_roof', {
+  _addPitchedRoof(parent, w, d, h, roofColor, rusty = false) {
+    const pbrSet = rusty ? 'rusty_zinc' : 'zinc_roof';
+    const roofMat = assets.createPBRMaterial(pbrSet, {
       color: roofColor,
       repeatX: 3,
       repeatY: 3,
-      roughness: 0.62,
-      metalness: 0.40,
-      normalScale: 0.9,
-      cacheKey: `lagos_zinc_${roofColor}`,
+      roughness: rusty ? 0.78 : 0.58,
+      metalness: rusty ? 0.28 : 0.42,
+      normalScale: rusty ? 1.05 : 0.85,
+      cacheKey: `lagos_${pbrSet}_${roofColor}`,
     });
     const overhang = 0.75;
     const rw = w + overhang * 2;
@@ -203,6 +257,15 @@ export default class WorldBuilder {
     const eave = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.1, 0.2, rd + 0.1), this._mats.concreteTrimMat);
     eave.position.y = h - 0.04;
     parent.add(eave);
+
+    // Authentic Lagos Ghetto detail: concrete blocks placed along rusty zinc eaves to fight windstorms!
+    if (rusty) {
+      for (const bx of [-w * 0.35, 0, w * 0.35]) {
+        const blk = new THREE.Mesh(new THREE.BoxGeometry(0.45, 0.22, 0.25), this._mats.blockGreyMat);
+        blk.position.set(bx, h + 0.22, d / 2 + 0.35);
+        parent.add(blk);
+      }
+    }
   }
 
   _addGeePeeTank(parent, x, y, z, onStanchion = true) {
@@ -239,7 +302,6 @@ export default class WorldBuilder {
       this._addGeePeeTank(g, -0.95, 0, 0, true);
       this._addGeePeeTank(g,  0.95, 0, 0, true);
     } else {
-      // Rural hand-pump well casing
       const well = new THREE.Mesh(new THREE.CylinderGeometry(0.85, 0.92, 0.95, 10), M.blockGreyMat);
       well.position.y = 0.48;
       g.add(well);
@@ -256,7 +318,6 @@ export default class WorldBuilder {
     sign.position.set(0, 1.95, 1.28);
     g.add(sign);
 
-    // Queued yellow 25L Lagos water jerrycans!
     for (const [kx, kz, kr] of [[-1.1, 2.0, 0.2], [-0.3, 2.2, -0.3], [0.6, 2.0, 0.5], [1.3, 2.3, 0.1]]) {
       const body = new THREE.Mesh(new THREE.BoxGeometry(0.32, 0.46, 0.24), M.kegMat);
       body.position.set(kx, 0.23, kz);
@@ -272,22 +333,20 @@ export default class WorldBuilder {
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 1. RURAL REGION (Epe / Ibeju-Lekki) — Bungalows, Farmland & Wells        */
+  /* 1. RURAL REGION (Epe / Ibeju-Lekki) — Weathered Bungalows & Farmland     */
   /* ------------------------------------------------------------------------ */
 
   _buildRuralBlock(cx, cz, rand, r, c) {
     const M = this._mats;
     const g = new THREE.Group();
 
-    // Central Village Square + Shared Community Hand-Pump Well (r=2, c=2)
     if (r === 2 && c === 2) {
       this._addCommunityBorehole(g, 0, -6, false);
       this.buildingData.push({ x: cx, z: cz - 6, w: 4.0, d: 3.4, h: 2.5, region: 'rural', kind: 'well' });
 
-      // Village rustic shade gazebo
       const roof = new THREE.Mesh(
         new THREE.ConeGeometry(5.2, 2.2, 6),
-        assets.createPBRMaterial('zinc_roof', { color: '#7D2B1F', repeatX: 2, repeatY: 2, cacheKey: 'lagos_zinc_#7D2B1F' })
+        assets.createPBRMaterial('rusty_zinc', { color: '#A8573B', repeatX: 2, repeatY: 2, cacheKey: 'lagos_rusty_zinc_#A8573B' })
       );
       roof.position.set(0, 4.1, 9);
       g.add(roof);
@@ -301,14 +360,9 @@ export default class WorldBuilder {
       return g;
     }
 
-    // 1-2 Spaced Single-Storey Rural Bungalows + Cassava/Maize Farm Plot!
-    const slots = [
-      [-11.5, -10.5],
-      [ 11.5,  10.5],
-    ];
+    const slots = [[-11.5, -10.5], [11.5, 10.5]];
     for (const [ox, oz] of slots) {
       if (rand() < 0.25) {
-        // Green rural cassava / maize farm plot with raised soil ridges!
         const farm = new THREE.Mesh(new THREE.PlaneGeometry(18, 16), M.farmSoilMat);
         farm.rotation.x = -Math.PI / 2;
         farm.position.set(ox, 0.02, oz);
@@ -325,48 +379,48 @@ export default class WorldBuilder {
 
       const w = 10.5 + rand() * 3.5;
       const d = 8.5 + rand() * 2.8;
-      const h = 3.1;
+      const h = 3.2;
       const wallColor = RURAL_WALLS[Math.floor(rand() * RURAL_WALLS.length)];
       const roofColor = ZINC_ROOFS_RUSTED[Math.floor(rand() * ZINC_ROOFS_RUSTED.length)];
-      const wallMat = assets.createPBRMaterial('concrete_wall', {
-        color: wallColor, repeatX: 2, repeatY: 1, roughness: 0.94, normalScale: 0.9, cacheKey: `rural_wall_${wallColor}`,
+      // Real Poly Haven weathered plaster PBR!
+      const wallMat = assets.createPBRMaterial('weathered_plaster', {
+        color: wallColor, repeatX: 2, repeatY: 1, roughness: 0.94, normalScale: 0.95, cacheKey: `rural_plaster_${wallColor}`,
       });
 
       const house = new THREE.Group();
+      // Red laterite earth foundation plinth
+      const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.35, d + 2.3), M.lateritePlinthMat);
+      plinth.position.set(0, 0.17, 1.0);
+      house.add(plinth);
+
       const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
-      body.position.y = h / 2;
+      body.position.y = h / 2 + 0.2;
       body.castShadow = true;
       body.receiveShadow = true;
       house.add(body);
 
-      // Front rural porch veranda supported by timber posts
-      const porchFloor = new THREE.Mesh(new THREE.BoxGeometry(w, 0.24, 2.0), M.concreteTrimMat);
-      porchFloor.position.set(0, 0.12, d / 2 + 1.0);
-      house.add(porchFloor);
       for (const px of [-w / 2 + 0.5, 0, w / 2 - 0.5]) {
         const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.09, h, 6), M.woodMat);
-        post.position.set(px, h / 2, d / 2 + 1.85);
+        post.position.set(px, h / 2 + 0.2, d / 2 + 1.85);
         house.add(post);
       }
 
-      // Wooden front door & simple shutters
       const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.1), M.woodMat);
-      door.position.set(0, 1.15, d / 2 + 0.04);
+      door.position.set(0, 1.35, d / 2 + 0.04);
       house.add(door);
       for (const wx of [-w * 0.3, w * 0.3]) {
         const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.1, 0.1), M.winMat);
-        win.position.set(wx, 1.65, d / 2 + 0.05);
+        win.position.set(wx, 1.8, d / 2 + 0.05);
         house.add(win);
       }
 
-      this._addPitchedRoof(house, w, d + 2.0, h, roofColor);
+      this._addPitchedRoof(house, w, d + 2.0, h + 0.2, roofColor, true);
       house.position.set(ox, 0, oz);
       g.add(house);
 
       this.buildingData.push({ x: cx + ox, z: cz + oz, w, d: d + 1.8, h, region: 'rural', kind: 'bungalow' });
     }
 
-    // Occasional rural village borehole on corner
     if ((r + c) % 3 === 0) {
       this._addCommunityBorehole(g, -13, 13, false);
       this.buildingData.push({ x: cx - 13, z: cz + 13, w: 3.6, d: 3.0, h: 2.2, region: 'rural', kind: 'well' });
@@ -377,7 +431,7 @@ export default class WorldBuilder {
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 2. GHETTO REGION (Ajegunle / Mushin) — Dense Face-Me-I-Face-You & Shops  */
+  /* 2. GHETTO REGION (Ajegunle / Mushin) — Authentic Face-Me-I-Face-You!     */
   /* ------------------------------------------------------------------------ */
 
   _makeGhettoBuilding(x, z, w, d, floors, rand, signIndex) {
@@ -388,9 +442,15 @@ export default class WorldBuilder {
 
     const wallColor = GHETTO_WALLS[Math.floor(rand() * GHETTO_WALLS.length)];
     const roofColor = ZINC_ROOFS_RUSTED[Math.floor(rand() * ZINC_ROOFS_RUSTED.length)];
-    const wallMat = assets.createPBRMaterial('concrete_wall', {
-      color: wallColor, repeatX: 2, repeatY: 2, roughness: 0.92, normalScale: 0.9, cacheKey: `ghetto_wall_${wallColor}`,
+    // Real Poly Haven damaged/peeling plaster PBR!
+    const wallMat = assets.createPBRMaterial('weathered_plaster', {
+      color: wallColor, repeatX: 2, repeatY: floors, roughness: 0.95, normalScale: 1.05, cacheKey: `ghetto_plaster_${wallColor}`,
     });
+
+    // Exposed damp grey sandcrete lower foundation skirt
+    const skirt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.14, 0.72, d + 0.14), M.blockGreyMat);
+    skirt.position.y = 0.36;
+    group.add(skirt);
 
     const wall = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     wall.position.y = h / 2;
@@ -398,50 +458,72 @@ export default class WorldBuilder {
     wall.receiveShadow = true;
     group.add(wall);
 
+    // Authentic Face-Me-I-Face-You CENTRAL CORRIDOR ENTRYWAY (dark central hallway!)
+    const corridorW = 2.05;
+    const corridorH = 2.45;
+    for (const zSign of [-1, 1]) {
+      const opening = new THREE.Mesh(new THREE.BoxGeometry(corridorW, corridorH, 0.24), M.darkCorridor);
+      opening.position.set(0, corridorH / 2 + 0.05, zSign * (d / 2 + 0.02));
+      group.add(opening);
+
+      // Painted lintel above corridor entrance
+      const lintel = new THREE.Mesh(new THREE.BoxGeometry(corridorW + 0.5, 0.24, 0.3), M.concreteTrimMat);
+      lintel.position.set(0, corridorH + 0.16, zSign * (d / 2 + 0.06));
+      group.add(lintel);
+    }
+
+    // Exposed external PVC waste/rain drainpipe running vertically down front corner
+    const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, h, 6), M.ironMat);
+    pipe.position.set(-w / 2 + 0.25, h / 2, d / 2 + 0.12);
+    group.add(pipe);
+
+    // Communal blue plastic water storage drum outside compound corridor!
+    const drum = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.88, 9), M.drumBlueMat);
+    drum.position.set(corridorW / 2 + 0.55, 0.44, d / 2 + 0.42);
+    group.add(drum);
+
     for (let f = 1; f < floors; f++) {
       const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.2, d + 0.24), M.concreteTrimMat);
       slab.position.y = f * floorH;
       group.add(slab);
     }
 
-    // Ground-floor roadside shops (shutters + vibrant glowing Lagos signboards + awnings)
-    const shopCount = Math.max(2, Math.floor((w - 1.2) / 4.3));
-    const shopSpan = (w - 1.2) / shopCount;
+    // Flanking ground-floor shops (leaving central Face-Me-I-Face-You passage clear!)
     for (let fi = 0; fi < 2; fi++) {
       const zSign = fi === 0 ? 1 : -1;
       const rotY = fi === 0 ? 0 : Math.PI;
       const faceZ = zSign * (d / 2);
 
-      for (let s = 0; s < shopCount; s++) {
-        const sx = -w / 2 + 0.6 + shopSpan * (s + 0.5);
-        const sw = Math.min(3.2, shopSpan - 0.5);
+      for (const side of [-1, 1]) {
+        const sx = side * (w * 0.29);
+        const sw = Math.max(2.2, w * 0.34);
 
-        const shutter = new THREE.Mesh(new THREE.BoxGeometry(sw, 2.2, 0.12), M.shutterMat);
-        shutter.position.set(sx, 1.2, faceZ + zSign * 0.04);
+        const shutter = new THREE.Mesh(new THREE.BoxGeometry(sw, 2.15, 0.12), M.shutterMat);
+        shutter.position.set(sx, 1.18, faceZ + zSign * 0.05);
         group.add(shutter);
 
-        const signMat = assets.getShopSignMaterial(signIndex + s + fi * 3);
-        const sign = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.22, 0.66, 0.12), signMat);
-        sign.position.set(sx, 2.66, faceZ + zSign * 0.12);
+        const signMat = assets.getShopSignMaterial(signIndex + (side > 0 ? 1 : 0) + fi * 3);
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.2, 0.64, 0.12), signMat);
+        sign.position.set(sx, 2.64, faceZ + zSign * 0.12);
         sign.rotation.y = rotY;
         group.add(sign);
 
         if (rand() < 0.72) {
-          const awMat = M.awningMats[(signIndex + s) % M.awningMats.length];
-          const awning = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.25, 0.07, 1.1), awMat);
-          awning.position.set(sx, 2.3, faceZ + zSign * 0.55);
+          const awMat = M.awningMats[(signIndex + (side > 0 ? 2 : 0)) % M.awningMats.length];
+          const awning = new THREE.Mesh(new THREE.BoxGeometry(sw + 0.22, 0.07, 1.05), awMat);
+          awning.position.set(sx, 2.28, faceZ + zSign * 0.52);
           awning.rotation.x = zSign * 0.22;
           group.add(awning);
         }
       }
 
-      // Upper-floor crowded corridor balconies + burglar-proof windows
+      // Upper-floor cramped corridor balconies + burglar-proof windows
       const winCount = Math.max(2, Math.floor((w - 1.2) / 3.1));
       for (let f = 1; f < floors; f++) {
         const fy = f * floorH;
         if (fi === 0 && w >= 8) {
           const balcW = w * 0.74;
-          const balcD = 1.0;
+          const balcD = 0.98;
           const deck = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.14, balcD), M.concreteTrimMat);
           deck.position.set(0, fy + 0.07, faceZ + zSign * (balcD / 2));
           group.add(deck);
@@ -470,11 +552,16 @@ export default class WorldBuilder {
       }
     }
 
-    // Rusted pitched corrugated zinc roof
-    this._addPitchedRoof(group, w, d, h, roofColor);
+    // Authentic deeply rusted corrugated iron gable roof weighted with concrete blocks!
+    this._addPitchedRoof(group, w, d, h, roofColor, true);
 
-    // Street-side black GeePee tank on metal stanchion
-    if (rand() < 0.35) {
+    // Optional attached corrugated container/kiosk shop bolted beside the compound!
+    if (rand() < 0.38) {
+      const kMat = M.kioskMats[Math.floor(rand() * M.kioskMats.length)];
+      const kiosk = new THREE.Mesh(new THREE.BoxGeometry(2.4, 2.3, 2.8), kMat);
+      kiosk.position.set(w / 2 + 1.25, 1.15, d / 2 - 1.5);
+      group.add(kiosk);
+    } else if (rand() < 0.38) {
       this._addGeePeeTank(group, w / 2 + 0.9, 0, -d / 2 + 1.2, true);
     }
 
@@ -484,7 +571,7 @@ export default class WorldBuilder {
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 3. FIRST CLASS REGION (Lekki Phase 1 / VI) — Duplexes & Glass Towers     */
+  /* 3. FIRST CLASS REGION (Lekki Phase 1 / VI) — Afro-Modernist & VI Towers  */
   /* ------------------------------------------------------------------------ */
 
   _makeFirstClassGlassTower(x, z, w, d, floors) {
@@ -493,11 +580,7 @@ export default class WorldBuilder {
     const podH = 6.4;
     const group = new THREE.Group();
 
-    const podMat = assets.createPBRMaterial('concrete_wall', {
-      color: '#cfd4d8', repeatX: 3, repeatY: 2, roughness: 0.74, metalness: 0.08, normalScale: 0.45, cacheKey: 'lagos_vi_podium',
-    });
-
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, podH, d + 1.6), podMat);
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, podH, d + 1.6), M.marbleMat);
     podium.position.y = podH / 2;
     podium.castShadow = true;
     podium.receiveShadow = true;
@@ -516,12 +599,12 @@ export default class WorldBuilder {
 
     const finGeo = new THREE.BoxGeometry(0.65, h + 1.2, 0.65);
     for (const [fx, fz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
-      const fin = new THREE.Mesh(finGeo, podMat);
+      const fin = new THREE.Mesh(finGeo, M.charcoalAccentMat);
       fin.position.set(fx, (h + 1.2) / 2, fz);
       group.add(fin);
     }
 
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 1.4, d + 0.5), podMat);
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 1.4, d + 0.5), M.charcoalAccentMat);
     crown.position.y = h + 0.7;
     group.add(crown);
 
@@ -541,12 +624,12 @@ export default class WorldBuilder {
 
   _makeFirstClassDuplex(x, z, w, d, rand) {
     const M = this._mats;
-    const h = 7.4;
+    const h = 7.6;
     const group = new THREE.Group();
     const wallColor = FIRST_CLASS_WALLS[Math.floor(rand() * FIRST_CLASS_WALLS.length)];
     const roofColor = ZINC_ROOFS_CLEAN[Math.floor(rand() * ZINC_ROOFS_CLEAN.length)];
     const wallMat = assets.createPBRMaterial('concrete_wall', {
-      color: wallColor, repeatX: 2, repeatY: 2, roughness: 0.76, normalScale: 0.4, cacheKey: `fc_wall_${wallColor}`,
+      color: wallColor, repeatX: 2, repeatY: 2, roughness: 0.74, normalScale: 0.35, cacheKey: `fc_wall_${wallColor}`,
     });
 
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
@@ -555,9 +638,19 @@ export default class WorldBuilder {
     body.receiveShadow = true;
     group.add(body);
 
-    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 3.3, 1.4), wallMat);
-    upperBox.position.set(-w * 0.14, 5.4, d / 2 + 0.6);
+    // Contemporary Lekki cantilevered upper box + warm wood-slat architectural panel!
+    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 3.4, 1.5), M.charcoalAccentMat);
+    upperBox.position.set(-w * 0.14, 5.5, d / 2 + 0.65);
     group.add(upperBox);
+
+    const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.30, 3.2, 0.18), M.woodSlatMat);
+    slatPanel.position.set(w * 0.30, 5.5, d / 2 + 0.08);
+    group.add(slatPanel);
+
+    // Veined marble entry portico column
+    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.8, 0.65), M.marbleMat);
+    pier.position.set(-w * 0.38, 1.9, d / 2 + 1.1);
+    group.add(pier);
 
     const glassRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 1.0, 0.08), M.glassRailMat);
     glassRail.position.set(w * 0.3, 4.35, d / 2 + 1.0);
@@ -571,15 +664,13 @@ export default class WorldBuilder {
       }
     }
 
-    this._addPitchedRoof(group, w, d, h, roofColor);
+    this._addPitchedRoof(group, w, d, h, roofColor, false);
 
-    // Private compound GeePee tank + soundproof green Mikano backup generator tucked neatly inside compound!
     this._addGeePeeTank(group, w / 2 + 1.0, 0, -d / 2 + 1.4, true);
     const mikano = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 1.1), M.mikanoMat);
     mikano.position.set(-w / 2 - 1.2, 0.62, -d / 2 + 1.5);
     group.add(mikano);
 
-    // Gated estate front wall (with drive-in steel gate)
     const fWallH = 2.1;
     const gateW = 4.2;
     const sideW = Math.max(1.2, (w + 3.6 - gateW) / 2);
@@ -598,14 +689,13 @@ export default class WorldBuilder {
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 4. CELEBRITIES REGION (Banana Island / Ikoyi) — Billionaire Mansions     */
+  /* 4. CELEBRITIES REGION (Banana Island / Ikoyi) — Marble Villas & Gates    */
   /* ------------------------------------------------------------------------ */
 
   _buildCelebrityMansionBlock(cx, cz, blockSize, rand) {
     const M = this._mats;
     const g = new THREE.Group();
 
-    // Manicured emerald estate lawn + travertine paved circular driveway
     const lawn = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2), M.luxuryLawnMat);
     lawn.rotation.x = -Math.PI / 2;
     lawn.position.y = 0.025;
@@ -617,19 +707,18 @@ export default class WorldBuilder {
     driveway.position.set(0, 0.032, 12);
     g.add(driveway);
 
-    // Grand White Marble & Glass Billionaire Villa (centered in northern half of compound)
     const w = 26 + rand() * 5;
     const d = 16 + rand() * 3;
-    const h = 10.6; // 3 luxury high-ceiling storeys!
+    const h = 10.6;
     const mz = -5.5;
 
+    // Veined Poly Haven White Marble PBR Villa!
     const mainBody = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.marbleMat);
     mainBody.position.set(0, h / 2, mz);
     mainBody.castShadow = true;
     mainBody.receiveShadow = true;
     g.add(mainBody);
 
-    // Cantilevered architectural roof slab + gold accent cornice
     const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 2.6, 0.65, d + 2.6), M.marbleMat);
     roofSlab.position.set(0, h + 0.3, mz);
     g.add(roofSlab);
@@ -638,7 +727,6 @@ export default class WorldBuilder {
     goldCornice.position.set(0, h + 0.02, mz);
     g.add(goldCornice);
 
-    // Grand neoclassical entry portico with 4 tall marble columns
     const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.55, 4.2), M.marbleMat);
     porticoRoof.position.set(0, 7.2, mz + d / 2 + 2.0);
     g.add(porticoRoof);
@@ -649,14 +737,12 @@ export default class WorldBuilder {
       g.add(col);
     }
 
-    // Expansive floor-to-ceiling tinted glass facade (always lit by 24/7 Estate IPP!)
     for (const wy of [2.4, 6.2, 9.0]) {
       const glass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 2.3, 0.14), M.mansionGlassMat);
       glass.position.set(0, wy, mz + d / 2 + 0.05);
       g.add(glass);
     }
 
-    // Glowing turquoise private swimming pool + white pool deck on front terrace!
     const poolDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 6.2), M.marbleMat);
     poolDeck.position.set(-9.5, 0.07, 10.5);
     g.add(poolDeck);
@@ -665,10 +751,8 @@ export default class WorldBuilder {
     poolWater.position.set(-9.5, 0.15, 10.5);
     g.add(poolWater);
 
-    // High White Marble Estate Perimeter Wall with Grand Gold-Trimmed Gate!
     const wallH = 2.6;
-    const edge = blockSize / 2 - 3.0; // stays cleanly inside sidewalk
-    // Back, left, right perimeter walls
+    const edge = blockSize / 2 - 3.0;
     const backWall = new THREE.Mesh(new THREE.BoxGeometry(edge * 2, wallH, 0.4), M.marbleMat);
     backWall.position.set(0, wallH / 2, -edge);
     g.add(backWall);
@@ -677,7 +761,6 @@ export default class WorldBuilder {
       sideWall.position.set(sx * edge, wallH / 2, 0);
       g.add(sideWall);
     }
-    // Front wall with wide 6.5m security gatehouse pillars
     const gateW = 6.5;
     const fSide = (edge * 2 - gateW) / 2;
     for (const sx of [-1, 1]) {
@@ -695,15 +778,150 @@ export default class WorldBuilder {
     gate.position.set(0, 1.35, edge);
     g.add(gate);
 
-    // Note: ZERO exposed GeePee tanks (24/7 central indoor piped water!)
     g.position.set(cx, 0, cz);
-    // Register solid mansion + perimeter estate walls cleanly for collision!
     this.buildingData.push({ x: cx, z: cz + mz, w: w + 1.0, d: d + 1.0, h, region: 'celebrities', kind: 'mansion' });
     this.buildingData.push({ x: cx, z: cz + edge, w: edge * 2, d: 0.6, h: wallH, region: 'celebrities', kind: 'estate_wall' });
     this.buildingData.push({ x: cx, z: cz - edge, w: edge * 2, d: 0.6, h: wallH, region: 'celebrities', kind: 'estate_wall' });
     this.buildingData.push({ x: cx - edge, z: cz, w: 0.6, d: edge * 2, h: wallH, region: 'celebrities', kind: 'estate_wall' });
     this.buildingData.push({ x: cx + edge, z: cz, w: 0.6, d: edge * 2, h: wallH, region: 'celebrities', kind: 'estate_wall' });
     return g;
+  }
+
+  /**
+   * Builds the authentic Banana Island Estate Security Perimeter Fence +
+   * 2 Manned Security Gatehouses (North Causeway Gate at x=68, z=2 &
+   * West Ikoyi Gate at x=2, z=68) with animated red/white Boom Barriers!
+   */
+  _buildBananaIslandSecurityBoundary() {
+    const M = this._mats;
+    const wallH = 3.2;
+    const railH = 0.7;
+
+    // Helper to build a continuous marble security wall segment with iron anti-climb rail
+    const addPerimeterSeg = (x1, z1, x2, z2) => {
+      const dx = x2 - x1;
+      const dz = z2 - z1;
+      const len = Math.hypot(dx, dz);
+      if (len < 1) return;
+      const cx = (x1 + x2) / 2;
+      const cz = (z1 + z2) / 2;
+      const isHoriz = Math.abs(dx) >= Math.abs(dz);
+      const w = isHoriz ? len : 0.65;
+      const d = isHoriz ? 0.65 : len;
+
+      const wall = new THREE.Mesh(new THREE.BoxGeometry(w, wallH, d), M.marbleMat);
+      wall.position.set(cx, wallH / 2, cz);
+      wall.castShadow = true;
+      wall.receiveShadow = true;
+      this._group.add(wall);
+
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(w, railH, d * 0.45), M.ironMat);
+      rail.position.set(cx, wallH + railH / 2, cz);
+      this._group.add(rail);
+
+      this.buildingData.push({ x: cx, z: cz, w: w + 0.2, d: d + 0.2, h: wallH + railH, region: 'celebrities', kind: 'banana_perimeter' });
+    };
+
+    // North perimeter (z = 2): leave a 14m doorway ONLY at x = 68 (54..82)
+    addPerimeterSeg(2,  2, 60.5, 2);
+    addPerimeterSeg(75.5, 2, 418, 2);
+
+    // West perimeter (x = 2): leave a 14m doorway ONLY at z = 68 (54..82)
+    addPerimeterSeg(2,  2, 2, 60.5);
+    addPerimeterSeg(2, 75.5, 2, 425);
+
+    // Build the 2 Manned Security Gatehouses + Animated Boom Barriers!
+    const gantryTex = assets.createSignBoardTexture(
+      'BANANA ISLAND ESTATE',
+      'RESIDENTS & ACCESS CODE ONLY  •  NO DANFO / OKADA',
+      '#101928', '#FFD700', '#FFFFFF'
+    );
+    const gantryMat = new THREE.MeshStandardMaterial({
+      map: gantryTex, emissiveMap: gantryTex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.35,
+    });
+    assets.registerNepaMaterial(gantryMat, { maxIntensity: 0.9, generatorBacked: true });
+
+    const redMat   = new THREE.MeshStandardMaterial({ color: '#d32f2f', roughness: 0.35 });
+    const whiteMat = new THREE.MeshStandardMaterial({ color: '#f5f5f5', roughness: 0.35 });
+    const guardUniformMat = new THREE.MeshStandardMaterial({ color: '#0d2b52', roughness: 0.7 });
+
+    for (const gate of BANANA_ISLAND_GATES) {
+      const gg = new THREE.Group();
+      gg.position.set(gate.x, 0, gate.z);
+      gg.rotation.y = gate.rotY;
+
+      // Twin marble gatehouse pillars + overhead security arch
+      for (const px of [-7.6, 7.6]) {
+        const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.4, 6.2, 1.4), M.marbleMat);
+        pillar.position.set(px, 3.1, 0);
+        gg.add(pillar);
+        const cap = new THREE.Mesh(new THREE.BoxGeometry(1.65, 0.3, 1.65), M.goldTrimMat);
+        cap.position.set(px, 6.3, 0);
+        gg.add(cap);
+      }
+
+      const archBeam = new THREE.Mesh(new THREE.BoxGeometry(16.8, 1.35, 1.3), M.marbleMat);
+      archBeam.position.set(0, 5.8, 0);
+      gg.add(archBeam);
+
+      for (const sz of [-0.7, 0.7]) {
+        const sign = new THREE.Mesh(new THREE.BoxGeometry(13.8, 1.1, 0.12), gantryMat);
+        sign.position.set(0, 5.8, sz);
+        sign.rotation.y = sz > 0 ? 0 : Math.PI;
+        gg.add(sign);
+      }
+
+      // Security Guard Cabin tucked at right side of gate
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 2.4), M.marbleMat);
+      cabin.position.set(5.4, 1.35, 1.6);
+      gg.add(cabin);
+      const cabinWin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 2.5), M.mansionGlassMat);
+      cabinWin.position.set(5.4, 1.85, 1.6);
+      gg.add(cabinWin);
+
+      // Visual Estate Security Guard standing on duty beside the boom pedestal
+      const guardBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.25, 8), guardUniformMat);
+      guardBody.position.set(4.1, 0.95, -0.4);
+      gg.add(guardBody);
+      const guardHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color: '#5c3a21' }));
+      guardHead.position.set(4.1, 1.72, -0.4);
+      gg.add(guardHead);
+
+      // Boom Barrier Pedestal + Dynamic Pivoting Red/White Arm
+      const ped = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.55), redMat);
+      ped.position.set(6.0, 0.58, 0);
+      gg.add(ped);
+
+      const armPivot = new THREE.Group();
+      armPivot.position.set(6.0, 1.05, 0);
+      for (let i = 0; i < 8; i++) {
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 0.12), i % 2 === 0 ? redMat : whiteMat);
+        seg.position.set(-0.75 - i * 1.45, 0, 0);
+        armPivot.add(seg);
+      }
+      gg.add(armPivot);
+      this.estateGateArms.push(armPivot);
+      this._gateGroup.add(gg);
+
+      // Register removable solid physics blocker right across the 14m gate opening!
+      this.estateGateBlockers.push({
+        id: gate.id,
+        x: gate.x,
+        z: gate.z,
+        w: 14.2,
+        d: 1.4,
+        h: 4.5,
+        rotY: gate.rotY,
+      });
+    }
+  }
+
+  /** Smoothly animates the Banana Island boom barriers open once the player has security clearance. */
+  updateGateAnimations(dt, unlocked) {
+    const targetZ = unlocked ? -1.32 : 0; // swings upward cleanly
+    for (const arm of this.estateGateArms) {
+      arm.rotation.z += (targetZ - arm.rotation.z) * Math.min(1, dt * 4.5);
+    }
   }
 
   /* ------------------------------------------------------------------------ */
@@ -771,7 +989,6 @@ export default class WorldBuilder {
       this.buildingData.push({ x: cx + px, z: cz + 5, w: 1.8, d: 6.8, h: 2.2, region: 'ghetto', kind: 'fuel_island' });
     }
 
-    // Mini-mart building
     const martW = 18, martD = 8, martH = 4.4;
     const mart = new THREE.Mesh(
       new THREE.BoxGeometry(martW, martH, martD),
@@ -826,8 +1043,8 @@ export default class WorldBuilder {
     board.position.set(0, 5.0, 19);
     group.add(board);
 
-    const zincMat = assets.createPBRMaterial('zinc_roof', {
-      color: '#7D2B1F', repeatX: 4, repeatY: 2, roughness: 0.65, metalness: 0.35, cacheKey: 'lagos_zinc_#7D2B1F',
+    const zincMat = assets.createPBRMaterial('rusty_zinc', {
+      color: '#A8573B', repeatX: 4, repeatY: 2, roughness: 0.72, metalness: 0.3, cacheKey: 'lagos_rusty_zinc_#A8573B',
     });
     for (const sx of [-15, 15]) {
       const roof = new THREE.Mesh(new THREE.BoxGeometry(5.0, 0.16, 16), zincMat);
@@ -840,7 +1057,6 @@ export default class WorldBuilder {
       }
     }
 
-    // Large Commercial Community Borehole Hub at back of Oshodi Park!
     this._addCommunityBorehole(group, 0, -16, true);
     this.buildingData.push({ x: cx, z: cz - 16, w: 4.0, d: 3.4, h: 4.2, region: 'ghetto', kind: 'borehole' });
 
@@ -876,19 +1092,16 @@ export default class WorldBuilder {
         const reg = getRegionForCell(r, c, gridRows, gridCols);
         this.districts.push({ r, c, cx, cz, region: reg.id, district: reg.name });
 
-        // 1. RURAL REGION (NW: Epe / Ibeju Outskirts)
         if (reg.id === 'rural') {
           this._group.add(this._buildRuralBlock(cx, cz, rand, r, c));
           continue;
         }
 
-        // 2. CELEBRITIES REGION (SE: Banana Island / Ikoyi)
         if (reg.id === 'celebrities') {
           this._group.add(this._buildCelebrityMansionBlock(cx, cz, blockSize, rand));
           continue;
         }
 
-        // Hero functional blocks inside GHETTO Mainland (NE)
         if (r === 2 && c === 8) {
           this._group.add(this._makeFillingStationBlock(cx, cz, blockSize));
           continue;
@@ -898,7 +1111,6 @@ export default class WorldBuilder {
           continue;
         }
 
-        // Courtyard pad for urban blocks
         const pad = new THREE.Mesh(
           new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2),
           this._mats.courtyardPaverMat
@@ -908,16 +1120,13 @@ export default class WorldBuilder {
         pad.receiveShadow = true;
         this._group.add(pad);
 
-        // 3. FIRST CLASS REGION (SW: Lekki Phase 1 / Victoria Island)
         if (reg.id === 'first_class') {
           if (r >= gridRows - 2 || (c <= 2 && (r + c) % 2 === 0)) {
-            // Victoria Island Reflective Glass Skyscraper Tower
             const w = 16 + rand() * 5;
             const d = 16 + rand() * 5;
             const floors = 7 + Math.floor(rand() * 7);
             this._group.add(this._makeFirstClassGlassTower(cx, cz, w, d, floors));
           } else {
-            // 2 Modern Gated Lekki Duplexes with private GeePee tanks & Mikano gens
             for (const dx of [-11.5, 11.5]) {
               const w = 13 + rand() * 2.5;
               const d = 14 + rand() * 2.5;
@@ -927,7 +1136,7 @@ export default class WorldBuilder {
           continue;
         }
 
-        // 4. GHETTO REGION (NE: Ajegunle / Mushin) — Dense 2x2 Face-Me-I-Face-You Compounds!
+        // GHETTO REGION (Ajegunle / Mushin): Mix of 1-storey & 2-3 storey Face-Me-I-Face-You tenements!
         const subOffsets = [
           [-11.5, -11.5],
           [ 11.5, -11.5],
@@ -936,7 +1145,6 @@ export default class WorldBuilder {
         ];
         for (const [ox, oz] of subOffsets) {
           if (rand() < 0.10) {
-            // Open ghetto street-corner commercial borehole with GeePee tanks & yellow kegs!
             const bhGroup = new THREE.Group();
             this._addCommunityBorehole(bhGroup, cx + ox, cz + oz, true);
             this._group.add(bhGroup);
@@ -945,7 +1153,7 @@ export default class WorldBuilder {
           }
           const w = 13.5 + rand() * 3.8;
           const d = 12.5 + rand() * 3.5;
-          const floors = 2 + Math.floor(rand() * 2); // 2-3 storeys
+          const floors = rand() < 0.35 ? 1 : (2 + Math.floor(rand() * 2));
           this._group.add(this._makeGhettoBuilding(
             cx + ox + (rand() - 0.5) * 1.4,
             cz + oz + (rand() - 0.5) * 1.4,
@@ -956,12 +1164,16 @@ export default class WorldBuilder {
       }
     }
 
-    // Batch into 4 regional spatial quadrants (cellSize = 430) for crisp mobile frustum culling!
+    // Build Banana Island Estate Security Perimeter & Manned Gatehouses!
+    this._buildBananaIslandSecurityBoundary();
+
+    // Batch static meshes into 4 regional spatial quadrants (dynamic boom barriers stay in _gateGroup!)
     assets.batchStaticGroup(this._group, { quadrants: true, cellSize: 430 });
     return this._group;
   }
 
   dispose() {
     this.scene.remove(this._group);
+    this.scene.remove(this._gateGroup);
   }
 }

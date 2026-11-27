@@ -18,6 +18,7 @@ export default class CollisionSystem {
   constructor(world) {
     this._world  = world;
     this._bodies = [];
+    this._estateGateBodies = [];
   }
 
   _addBox(cx, cy, cz, hw, hh, hd, rotY = 0) {
@@ -65,6 +66,25 @@ export default class CollisionSystem {
     for (const item of items) {
       this._addBox(item.x, item.h / 2, item.z, item.w / 2, item.h / 2, item.d / 2, item.rotY || 0);
     }
+  }
+
+  /** Removable solid physics gates at Banana Island Security Gatehouses. */
+  buildEstateGateBlockers(blockers = []) {
+    for (const g of blockers) {
+      const body = this._addBox(g.x, g.h / 2, g.z, g.w / 2, g.h / 2, g.d / 2, g.rotY || 0);
+      this._estateGateBodies.push(body);
+    }
+  }
+
+  /** Removes Banana Island gate physics blockers once security clears the player! */
+  unlockBananaIslandGates() {
+    if (this._estateGateBodies.length === 0) return;
+    for (const b of this._estateGateBodies) {
+      this._world.removeBody(b);
+      const idx = this._bodies.indexOf(b);
+      if (idx !== -1) this._bodies.splice(idx, 1);
+    }
+    this._estateGateBodies = [];
   }
 
   /** Oriented solid colliders for every parked Lagos vehicle. */

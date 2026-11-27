@@ -22,7 +22,10 @@ const IS_MOBILE = typeof window !== 'undefined' &&
  *   to both day/night transitions and NEPA blackouts
  */
 
-const PBR_SETS = ['asphalt', 'zinc_roof', 'concrete_wall', 'pavers', 'soil', 'wood'];
+const PBR_SETS = [
+  'asphalt', 'zinc_roof', 'concrete_wall', 'pavers', 'soil', 'wood',
+  'rusty_zinc', 'weathered_plaster', 'marble',
+];
 
 export const LAGOS_SHOP_SIGNS = [
   { title: 'MAMA PUT BUKA', subtitle: 'AMALA • JOLLOF • EWEDU • POUNDED YAM', bg: '#B71C1C', fg: '#FFD54F', accent: '#FFF8E1' },

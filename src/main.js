@@ -19,7 +19,12 @@ import PlayerState from './systems/PlayerState.js';
 import StatsHUD from './ui/StatsHUD.js';
 import MiniMap from './ui/MiniMap.js';
 import RegionHUD from './ui/RegionHUD.js';
-import { LAGOS_MAP_CONFIG, LAGOS_REGIONS } from './world/LagosRegions.js';
+import TransportSystem from './systems/TransportSystem.js';
+import {
+  hasBananaIslandAccess,
+  LAGOS_MAP_CONFIG,
+  LAGOS_REGIONS,
+} from './world/LagosRegions.js';
 
 /**
  * main.js
@@ -135,6 +140,9 @@ collisionSystem.buildCityColliders(
   CITY_CONFIG,
   worldBuilder.buildingData
 );
+collisionSystem.buildEstateGateBlockers(
+  worldBuilder.estateGateBlockers
+);
 collisionSystem.buildFurnitureColliders(
   streetFurniture.colliders
 );
@@ -153,13 +161,23 @@ const miniMap = new MiniMap(
   player,
   worldBuilder
 );
-const regionHUD = new RegionHUD(player);
+const transportSystem = new TransportSystem({
+  scene: renderer.scene,
+  player,
+  playerState,
+  renderer,
+});
+const regionHUD = new RegionHUD(player, {
+  playerState,
+  transportSystem,
+  onUnlockBananaIsland: () => collisionSystem.unlockBananaIslandGates(),
+});
 
 // Debug handle from the browser console:
 window.Naija = {
   renderer, input, time, player, mobileControls,
   worldBuilder, ambientDetails, streetFurniture, assets,
-  playerState, statsHUD, miniMap, regionHUD,
+  playerState, statsHUD, miniMap, regionHUD, transportSystem,
   regions: LAGOS_REGIONS,
 };
 
@@ -215,8 +233,10 @@ async function startPlaying() {
 
   // Initialize player state, MiniMap & live 4-Region Lagos HUD
   playerState.init(charResult);
+  if (hasBananaIslandAccess(playerState)) {
+    collisionSystem.unlockBananaIslandGates();
+  }
   miniMap.show();
-  regionHUD.show();
 
   // Apply real rigged 3D character appearance (skin, Nigerian outfit, hair, accessories)
   if (player && charResult) {
@@ -226,6 +246,9 @@ async function startPlaying() {
     player.setPosition(spawn.x, 0.2, spawn.z);
     player.cameraYaw = spawn.yaw;
   }
+
+  // Show RegionHUD AFTER player spawns in their origin region so the initial 2s banner matches!
+  regionHUD.show();
 
   // Apply photo to HUD avatar if uploaded
   if (charResult?.photoURL) {
@@ -342,11 +365,19 @@ function frame(now) {
   time.update(dt);
   const env = time.environment();
 
-  // 2. Player: input -> physics -> capsule transform -> third-person camera.
-  player.update(dt, env);
+  // 2. Player OR Active Booked Lagos Ride (Uber / Bolt / Danfo / Okada)
+  if (transportSystem.isRiding()) {
+    transportSystem.update(dt);
+  } else {
+    player.update(dt, env);
+  }
 
-  // 3. Sky, fog, sun, stars, shadows & region-aware NEPA lighting
-  const activeRegion = regionHUD.update();
+  // 3. Sky, fog, sun, stars, shadows, Banana Island boom barriers & region-aware NEPA lighting
+  const bananaUnlocked = hasBananaIslandAccess(playerState);
+  if (bananaUnlocked) collisionSystem.unlockBananaIslandGates();
+  worldBuilder.updateGateAnimations(dt, bananaUnlocked);
+
+  const activeRegion = regionHUD.update(false, dt);
   renderer.updateEnvironment(env, player.position);
   streetFurniture.setNightFactor(env.nightFactor ?? 0, activeRegion?.power);
 

@@ -104,9 +104,7 @@ export default class PlayerState {
 
 
   get money() {
-
-    return this._data.moneyKobo / 100;
-
+    return this._data ? this._data.moneyKobo / 100 : 0;
   }
 
 
@@ -124,9 +122,7 @@ export default class PlayerState {
 
 
   canAfford(naira) {
-
-    return this._data.moneyKobo >= naira * 100;
-
+    return this._data ? this._data.moneyKobo >= naira * 100 : false;
   }
 
 

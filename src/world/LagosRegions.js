@@ -9,13 +9,9 @@
  *   3. FIRST CLASS (SW: x < 0,  z >= 0) — Lekki Phase 1 / Victoria Island
  *   4. CELEBRITIES (SE: x >= 0, z >= 0) — Banana Island / Old Ikoyi
  *
- * Every region defines real-world Lagos rules for:
- *   - Architecture & compound layout
- *   - Road paving, maintenance, kerbs, gutters & potholes
- *   - Water infrastructure (Wells/Boreholes/25L Kegs vs GeePee Tanks vs Indoor Piped)
- *   - NEPA DisCo Band (Band E / Band D / Band A / 24/7 Estate IPP micro-grid)
- *   - NPC behavior, street hustle, Agbero risk & estate security
- *   - Annual Lagos rent, agent/agreement/service charges & property buy prices
+ * Also defines real-world Lagos entry/access rules (Banana Island manned
+ * security gatehouse + Host Access Code, LASG Island Okada Ban) and real
+ * 2026 Lagos transport options (Okada, Danfo Bus, Bolt, Uber — NO teleporting!).
  */
 
 export const LAGOS_MAP_CONFIG = {
@@ -37,6 +33,94 @@ export const LANDMARK_POSITIONS = {
   pedestrianBridge: { x:    0, z: -34,  span: 19.6 },
 };
 
+/** Physical manned security gatehouses controlling entry into Banana Island (SE). */
+export const BANANA_ISLAND_GATES = [
+  { id: 'north_gate', label: 'Banana Island North Causeway Gate', x: 68, z: 2,  rotY: 0 },
+  { id: 'west_gate',  label: 'Banana Island Ikoyi Gate',          x: 2,  z: 68, rotY: Math.PI / 2 },
+];
+
+/** Cost for a verified 24-hour Visitor Host Concierge Gate Pass into Banana Island. */
+export const BANANA_ISLAND_PASS_COST = 150000;
+
+/**
+ * Real-world 2026 Lagos transport options (NO instant teleporting!).
+ * Vehicles drive smoothly along Lagos roads with realistic fares & restrictions.
+ */
+export const LAGOS_TRANSPORT_MODES = [
+  {
+    id: 'okada',
+    name: 'Okada (Bike)',
+    icon: '🏍️',
+    tagline: 'Fast & cheap on Mainland / rural dirt roads · BANNED on Island & Lekki',
+    baseFare: 300,
+    farePer100m: 60,
+    speed: 25,
+    vehicleType: 'okada',
+    allowedRegions: ['rural', 'ghetto'],
+    banReason: 'LASG Okada Ban! Commercial bikes are banned in Lekki Phase 1, VI, Ikoyi & Banana Island.',
+    driverNames: ['Musa (Bajaj)', 'Sadiq (Boxer)', 'Chukwudi (Okada)'],
+    chatter: [
+      'Hold tight o! We dey dodge pothole!',
+      'Sharp sharp, no go-slow fit hold Okada!',
+      'Mainland express! Mind your leg near gutter!',
+    ],
+  },
+  {
+    id: 'danfo',
+    name: 'Danfo Bus',
+    icon: '🚌',
+    tagline: 'Iconic yellow Lagos bus · Affordable · Banned from Banana Island gates',
+    baseFare: 400,
+    farePer100m: 85,
+    speed: 22,
+    vehicleType: 'danfo',
+    allowedRegions: ['rural', 'ghetto', 'first_class'],
+    banReason: 'Commercial Danfo buses are strictly prohibited past Banana Island security gates!',
+    driverNames: ['Tunde & Conductor', 'Baba Segun (Danfo)', 'Emeka (Yellow Bus)'],
+    chatter: [
+      'Oshodi! Mushin! Lekki! Enter with your change o!',
+      'Oya shift body inside! Hold your wallet!',
+      'Conductor: "Owa o!! Next bus stop!"',
+    ],
+  },
+  {
+    id: 'bolt',
+    name: 'Bolt Ride',
+    icon: '🚗',
+    tagline: 'AC private sedan · Drops anywhere (needs Gate Pass for Banana Island)',
+    baseFare: 2200,
+    farePer100m: 380,
+    speed: 31,
+    vehicleType: 'sedan',
+    allowedRegions: ['rural', 'ghetto', 'first_class', 'celebrities'],
+    banReason: '',
+    driverNames: ['Damilola (Toyota Corolla)', 'Ibrahim (Honda Civic)', 'Kelechi (Hyundai Elantra)'],
+    chatter: [
+      'Bolt AC on full blast. Confirm your drop-off pin?',
+      'Following Google Maps to dodge Lagos go-slow...',
+      'Smooth drive across the expressway!',
+    ],
+  },
+  {
+    id: 'uber',
+    name: 'Uber Comfort',
+    icon: '🚘',
+    tagline: 'Executive SUV · Fast VIP arrival · Estate-ready with Gate Pass',
+    baseFare: 4000,
+    farePer100m: 580,
+    speed: 36,
+    vehicleType: 'suv',
+    allowedRegions: ['rural', 'ghetto', 'first_class', 'celebrities'],
+    banReason: '',
+    driverNames: ['Chidi (Lexus RX 350)', 'Femi (Toyota Prado)', 'Uche (Mercedes GLE)'],
+    chatter: [
+      'Welcome aboard Uber Comfort — cold water & AC ready.',
+      'Cruising smoothly along the Lagos spine...',
+      'Approaching your destination boulevard shortly.',
+    ],
+  },
+];
+
 export const LAGOS_REGIONS = {
   rural: {
     id: 'rural',
@@ -46,7 +130,12 @@ export const LAGOS_REGIONS = {
     badgeColor: '#6D8B3A',
     accentColor: '#C5E1A5',
     spawn: { x: -204, z: -204, yaw: Math.PI },
-    description: 'Peaceful Lagos outskirts with red laterite roads, spaced zinc-roof bungalows, cassava plots, and shared village boreholes.',
+    description: 'Peaceful Lagos outskirts with red laterite dirt roads, spaced weathered-plaster zinc bungalows, cassava plots, and shared village boreholes.',
+    access: {
+      level: 'open',
+      badge: 'OPEN ACCESS',
+      requirement: 'Open to all citizens, Okadas, Danfos, Bolt & Uber.',
+    },
     roads: {
       surface: 'laterite',
       maintained: 'Unpaved dusty red laterite earth tracks',
@@ -102,7 +191,12 @@ export const LAGOS_REGIONS = {
     badgeColor: '#D84315',
     accentColor: '#FFAB91',
     spawn: { x: 136, z: -136, yaw: Math.PI },
-    description: 'High-density Lagos Mainland hustle: face-me-I-face-you compounds, potholes, open drainage gutters, bustling Bukas, Danfos, and street boreholes.',
+    description: 'High-density Lagos Mainland hustle: Face-Me-I-Face-You corridor compounds, rusty zinc roofs, potholes, open drainage gutters, Bukas, Danfos & street boreholes.',
+    access: {
+      level: 'open',
+      badge: 'OPEN ACCESS',
+      requirement: 'Open to all citizens, Okadas, Danfos, Bolt & Uber (watch for Agberos!).',
+    },
     roads: {
       surface: 'worn_asphalt',
       maintained: 'Weathered patched asphalt with potholes & open gutters',
@@ -141,7 +235,7 @@ export const LAGOS_REGIONS = {
       annualRentMin: 300000,
       annualRentMax: 900000,
       serviceCharge: 50000,
-      agentFeePct: 0.30, // Agent + Agreement + Caution fees
+      agentFeePct: 0.30,
       buyPriceMin: 18000000,
       buyPriceMax: 45000000,
       rentDisplay: '₦300K – ₦900K / yr',
@@ -159,6 +253,11 @@ export const LAGOS_REGIONS = {
     accentColor: '#90CAF9',
     spawn: { x: -136, z: 136, yaw: 0 },
     description: 'Upscale Lagos commercial & residential district with smooth tarred avenues, modern gated duplexes, VI glass skyscrapers, GeePee tanks & Band A power.',
+    access: {
+      level: 'okada_banned',
+      badge: 'OKADA BANNED',
+      requirement: 'Open to pedestrians, Danfo (main stops), Bolt & Uber. LASG bans Okadas here!',
+    },
     roads: {
       surface: 'clean_asphalt',
       maintained: 'Well-tarred dual-lane roads, kerbs, zebra crossings & signals',
@@ -213,8 +312,13 @@ export const LAGOS_REGIONS = {
     shortLabel: 'CELEBRITIES · BANANA ISLAND',
     badgeColor: '#B8860B',
     accentColor: '#FFE082',
-    spawn: { x: 204, z: 204, yaw: 0 },
+    spawn: { x: 136, z: 136, yaw: 0 },
     description: 'Nigeria’s billionaire & celebrity enclave: waterfront marble mansions, private pools, royal palm boulevards, underground 24/7 power & treated indoor water.',
+    access: {
+      level: 'restricted',
+      badge: '🔒 RESTRICTED GATE',
+      requirement: 'Manned Estate Security Gate! Requires Resident Host Access Code (₦150K Concierge Pass) or VIP Rep ≥ 80. NO Danfo or Okada allowed!',
+    },
     roads: {
       surface: 'luxury_asphalt',
       maintained: 'Immaculate private palm-lined boulevards & underground cables',
@@ -270,37 +374,31 @@ export const REGION_LIST = [
   LAGOS_REGIONS.celebrities,
 ];
 
-/**
- * Determine which of the 4 Lagos Regions a grid cell (r, c) belongs to
- * on the 12x12 city grid (r = 0..5 North, r = 6..11 South; c = 0..5 West, c = 6..11 East).
- */
+/** Map grid cell (row r, col c) to its Lagos Region. */
 export function getRegionForCell(r, c, gridRows = 12, gridCols = 12) {
-  const isSouth = r >= gridRows / 2;
-  const isEast  = c >= gridCols / 2;
-  if (!isSouth && !isEast) return LAGOS_REGIONS.rural;       // NW: Epe / Ibeju
-  if (!isSouth &&  isEast) return LAGOS_REGIONS.ghetto;      // NE: Ajegunle / Mushin
-  if ( isSouth && !isEast) return LAGOS_REGIONS.first_class; // SW: Lekki / VI
-  return LAGOS_REGIONS.celebrities;                          // SE: Banana Island / Ikoyi
+  const south = r >= gridRows / 2;
+  const east  = c >= gridCols / 2;
+  if (!south && !east) return LAGOS_REGIONS.rural;
+  if (!south &&  east) return LAGOS_REGIONS.ghetto;
+  if ( south && !east) return LAGOS_REGIONS.first_class;
+  return LAGOS_REGIONS.celebrities;
 }
 
-/**
- * Determine which Lagos Region any world (x, z) coordinate falls inside.
- */
+/** Map world coordinate (x, z) to its Lagos Region. */
 export function getRegionAt(x, z) {
-  if (z > LAGOS_MAP_CONFIG.shoreZ) {
-    return {
-      ...LAGOS_REGIONS.celebrities,
-      id: 'lagoon',
-      name: 'Lagos Lagoon',
-      tier: 'Waterfront',
-      shortLabel: 'LAGOS LAGOON',
-      badgeColor: '#0277BD',
-    };
-  }
-  const isSouth = z >= 0;
-  const isEast  = x >= 0;
-  if (!isSouth && !isEast) return LAGOS_REGIONS.rural;
-  if (!isSouth &&  isEast) return LAGOS_REGIONS.ghetto;
-  if ( isSouth && !isEast) return LAGOS_REGIONS.first_class;
+  const south = z >= 0;
+  const east  = x >= 0;
+  if (!south && !east) return LAGOS_REGIONS.rural;
+  if (!south &&  east) return LAGOS_REGIONS.ghetto;
+  if ( south && !east) return LAGOS_REGIONS.first_class;
   return LAGOS_REGIONS.celebrities;
+}
+
+/** Check whether the player is cleared to enter Banana Island (Celebrities Region). */
+export function hasBananaIslandAccess(playerState) {
+  if (!playerState) return false;
+  if (playerState.get('bananaIslandPass')) return true;
+  if ((playerState.getStat?.('reputation') ?? 0) >= 80) return true;
+  if (playerState.get('housing') === 'banana_island_mansion') return true;
+  return false;
 }
