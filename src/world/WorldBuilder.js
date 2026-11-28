@@ -118,10 +118,15 @@ export default class WorldBuilder {
       metalness: 0.15,
     });
 
-    const shutterMat = new THREE.MeshStandardMaterial({
-      map: assets.getShopShutterTexture(),
-      roughness: 0.58,
+    // Real Poly Haven CC0 Rusty Metal Roll-Up Shop Shutter PBR!
+    const shutterMat = assets.createPBRMaterial('metal_shutter', {
+      color: '#bfc5c8',
+      repeatX: 1,
+      repeatY: 1,
+      roughness: 0.62,
       metalness: 0.45,
+      normalScale: 0.9,
+      cacheKey: 'lagos_metal_shutter',
     });
 
     // NEW Poly Haven CC0 Veined White Marble PBR!
@@ -169,15 +174,18 @@ export default class WorldBuilder {
     const blockGreyMat = assets.createPBRMaterial('concrete_wall', {
       color: '#888784', repeatX: 3, repeatY: 1, roughness: 0.95, normalScale: 0.85, cacheKey: 'lagos_sandcrete_block',
     });
-    const courtyardPaverMat = assets.createPBRMaterial('pavers', {
-      color: '#a89a84', repeatX: 6, repeatY: 6, roughness: 0.9, normalScale: 0.7, cacheKey: 'lagos_courtyard_pavers',
+    const courtyardPaverMat = assets.createPBRMaterial('interlock_pavers', {
+      color: '#c4bcae', repeatX: 7, repeatY: 7, roughness: 0.88, normalScale: 0.78, cacheKey: 'lagos_courtyard_interlock',
+    });
+    const luxuryDrivewayMat = assets.createPBRMaterial('luxury_stone', {
+      color: '#e5e0d4', repeatX: 5, repeatY: 6, roughness: 0.72, normalScale: 0.55, cacheKey: 'lagos_luxury_driveway',
     });
     const luxuryLawnMat = new THREE.MeshStandardMaterial({ color: '#3b7a37', roughness: 0.92 });
     const farmSoilMat = assets.createPBRMaterial('soil', {
       color: '#7a4f2c', repeatX: 4, repeatY: 4, roughness: 0.96, cacheKey: 'rural_farm_soil',
     });
-    const lateritePlinthMat = assets.createPBRMaterial('soil', {
-      color: '#a15b32', repeatX: 2, repeatY: 1, roughness: 0.96, cacheKey: 'rural_laterite_plinth',
+    const lateritePlinthMat = assets.createPBRMaterial('laterite_road', {
+      color: '#bc7546', repeatX: 2, repeatY: 1, roughness: 0.96, normalScale: 0.95, cacheKey: 'rural_laterite_plinth',
     });
     const cropGreenMat = new THREE.MeshStandardMaterial({ color: '#4c8c32', roughness: 0.88 });
     const kegMat       = new THREE.MeshStandardMaterial({ color: '#FBC02D', roughness: 0.42, metalness: 0.05 });
@@ -208,7 +216,7 @@ export default class WorldBuilder {
       winMat, winMatPowered, towerMat, mansionGlassMat, poolWaterMat,
       shutterMat, ironMat, darkCorridor, tankBlackMat, drumBlueMat, mikanoMat,
       acWhiteMat, marbleMat, charcoalAccentMat, woodSlatMat, goldTrimMat, woodMat,
-      concreteTrimMat, blockGreyMat, courtyardPaverMat, luxuryLawnMat,
+      concreteTrimMat, blockGreyMat, courtyardPaverMat, luxuryDrivewayMat, luxuryLawnMat,
       farmSoilMat, lateritePlinthMat, cropGreenMat, kegMat, capMat,
       awningMats, kioskMats, viCanopyMat, beaconMat, glassRailMat, boreSignMat,
     };
@@ -442,9 +450,10 @@ export default class WorldBuilder {
 
     const wallColor = GHETTO_WALLS[Math.floor(rand() * GHETTO_WALLS.length)];
     const roofColor = ZINC_ROOFS_RUSTED[Math.floor(rand() * ZINC_ROOFS_RUSTED.length)];
-    // Real Poly Haven damaged/peeling plaster PBR!
-    const wallMat = assets.createPBRMaterial('weathered_plaster', {
-      color: wallColor, repeatX: 2, repeatY: floors, roughness: 0.95, normalScale: 1.05, cacheKey: `ghetto_plaster_${wallColor}`,
+    // Mix authentic Poly Haven damaged plaster & tropical damp mossy plaster PBR!
+    const plasterSet = rand() < 0.45 ? 'mossy_plaster' : 'weathered_plaster';
+    const wallMat = assets.createPBRMaterial(plasterSet, {
+      color: wallColor, repeatX: 2, repeatY: floors, roughness: 0.95, normalScale: 1.05, cacheKey: `ghetto_${plasterSet}_${wallColor}`,
     });
 
     // Exposed damp grey sandcrete lower foundation skirt
@@ -702,7 +711,7 @@ export default class WorldBuilder {
     lawn.receiveShadow = true;
     g.add(lawn);
 
-    const driveway = new THREE.Mesh(new THREE.PlaneGeometry(16, 22), M.courtyardPaverMat);
+    const driveway = new THREE.Mesh(new THREE.PlaneGeometry(16, 22), M.luxuryDrivewayMat);
     driveway.rotation.x = -Math.PI / 2;
     driveway.position.set(0, 0.032, 12);
     g.add(driveway);

@@ -62,22 +62,22 @@ export default class RoadNetwork {
     const offZ = -(gridRows - 1) * step / 2;
     const halfCity = (gridCols * step + roadWidth) / 2;
 
-    // ── Region-Specific Road & Sidewalk Materials ──────────────────────────
-    const lateriteRoadMat = assets.createPBRMaterial('soil', {
-      color: '#a9683b',
+    // ── Region-Specific Road & Sidewalk Materials (New Poly Haven PBR!) ───
+    const lateriteRoadMat = assets.createPBRMaterial('laterite_road', {
+      color: '#c88b5a',
       repeatX: 4,
       repeatY: 1,
       roughness: 0.96,
-      normalScale: 0.9,
+      normalScale: 1.0,
       cacheKey: 'road_rural_laterite',
     });
 
-    const ghettoAsphaltMat = assets.createPBRMaterial('asphalt', {
-      color: '#7e8082',
+    const ghettoAsphaltMat = assets.createPBRMaterial('road_damaged', {
+      color: '#9c9e9f',
       repeatX: 4,
       repeatY: 1,
       roughness: 0.94,
-      normalScale: 1.0,
+      normalScale: 1.05,
       cacheKey: 'road_ghetto_worn',
     });
 
@@ -117,21 +117,21 @@ export default class RoadNetwork {
       cacheKey: 'sidewalk_ghetto',
     });
 
-    const firstClassPaverMat = assets.createPBRMaterial('pavers', {
-      color: '#bfb39f',
-      repeatX: 5,
+    const firstClassPaverMat = assets.createPBRMaterial('interlock_pavers', {
+      color: '#cec6b8',
+      repeatX: 6,
       repeatY: 1,
-      roughness: 0.88,
-      normalScale: 0.7,
+      roughness: 0.86,
+      normalScale: 0.78,
       cacheKey: 'sidewalk_first_class',
     });
 
-    const luxuryStoneWalkMat = assets.createPBRMaterial('pavers', {
-      color: '#ddd7cb',
-      repeatX: 5,
+    const luxuryStoneWalkMat = assets.createPBRMaterial('luxury_stone', {
+      color: '#e5e0d5',
+      repeatX: 6,
       repeatY: 1,
-      roughness: 0.76,
-      normalScale: 0.45,
+      roughness: 0.72,
+      normalScale: 0.52,
       cacheKey: 'sidewalk_luxury',
     });
 

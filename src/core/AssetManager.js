@@ -25,6 +25,8 @@ const IS_MOBILE = typeof window !== 'undefined' &&
 const PBR_SETS = [
   'asphalt', 'zinc_roof', 'concrete_wall', 'pavers', 'soil', 'wood',
   'rusty_zinc', 'weathered_plaster', 'marble',
+  'laterite_road', 'road_damaged', 'mossy_plaster',
+  'metal_shutter', 'interlock_pavers', 'luxury_stone',
 ];
 
 export const LAGOS_SHOP_SIGNS = [
@@ -659,10 +661,11 @@ class AssetManager {
   }
 
   /**
-   * Load a Kenney CC0 retro-urban prop GLB, upgrading KHR_materials_unlit
-   * MeshBasicMaterial to PBR MeshStandardMaterial so shadows & lighting work.
+   * Load a CC0 prop GLB (Kenney, Poly Haven, or ToxSam/Polygonal Mind).
+   * Preserves real PBR MeshStandardMaterial maps (normal, roughness, alpha),
+   * while upgrading KHR_materials_unlit MeshBasicMaterial to MeshStandardMaterial.
    */
-  async loadProp(modelName, { roughness = 0.72, metalness = 0.25 } = {}) {
+  async loadProp(modelName, { roughness = 0.72, metalness = 0.25, doubleSided = false } = {}) {
     const gltf = await this._loadGLTF(`/assets/models/props/${modelName}.glb`);
     const clone = gltf.scene.clone(true);
 
@@ -671,12 +674,21 @@ class AssetManager {
       child.castShadow = true;
       child.receiveShadow = true;
       const src = child.material;
-      if (src) {
+      if (!src) return;
+
+      if (src.isMeshStandardMaterial || src.isMeshPhysicalMaterial) {
+        const mat = src.clone();
+        if (mat.map) mat.map.colorSpace = THREE.SRGBColorSpace;
+        if (doubleSided) mat.side = THREE.DoubleSide;
+        if (mat.transparent) mat.alphaTest = 0.35;
+        child.material = mat;
+      } else {
         const std = new THREE.MeshStandardMaterial({
           color: src.color ? src.color.clone() : new THREE.Color('#ffffff'),
           map: src.map || null,
           roughness,
           metalness,
+          side: doubleSided ? THREE.DoubleSide : THREE.FrontSide,
         });
         if (std.map) std.map.colorSpace = THREE.SRGBColorSpace;
         child.material = std;
@@ -844,54 +856,91 @@ class AssetManager {
   /**
    * Stamp a loaded GLB prop across many world transforms using InstancedMesh
    * (1 draw call per unique sub-mesh regardless of instance count!).
+   * Accepts either THREE.Matrix4[] or plain { x, y, z, rx, ry, rz, s }[] items,
+   * and an optional parentGroup to auto-attach when loaded.
    */
-  async spawnInstancedProp(modelName, matrices, {
-    scale = 1,
-    castShadow = false,
-    receiveShadow = true,
-    roughness = 0.72,
-    metalness = 0.25,
-  } = {}) {
-    if (!matrices || matrices.length === 0) return new THREE.Group();
-    const model = await this.loadProp(modelName, { roughness, metalness });
-    model.scale.setScalar(scale);
-    model.updateMatrixWorld(true);
+  async spawnInstancedProp(modelName, items, parentOrOpts = {}, maybeOpts = null) {
+    if (!items || items.length === 0) return new THREE.Group();
 
-    // Align bottom flush to y = 0
-    const box = new THREE.Box3().setFromObject(model);
-    model.position.y -= box.min.y;
-    model.updateMatrixWorld(true);
-
-    // Group sub-meshes by material and merge into minimal prototype geometries
-    const byMat = new Map();
-    model.traverse((obj) => {
-      if (!obj.isMesh || !obj.geometry || !obj.material) return;
-      const prepped = this._prepGeometryForMerge(obj.geometry, obj.matrixWorld);
-      let entry = byMat.get(obj.material.uuid);
-      if (!entry) {
-        entry = { material: obj.material, geos: [] };
-        byMat.set(obj.material.uuid, entry);
-      }
-      entry.geos.push(prepped);
-    });
-
-    const out = new THREE.Group();
-    out.userData.skipBatch = true;
-    for (const entry of byMat.values()) {
-      const merged = mergeGeometries(entry.geos, false);
-      for (const g of entry.geos) g.dispose();
-      if (!merged) continue;
-      const inst = new THREE.InstancedMesh(merged, entry.material, matrices.length);
-      inst.castShadow = castShadow;
-      inst.receiveShadow = receiveShadow;
-      for (let i = 0; i < matrices.length; i++) {
-        inst.setMatrixAt(i, matrices[i]);
-      }
-      inst.instanceMatrix.needsUpdate = true;
-      inst.computeBoundingSphere();
-      out.add(inst);
+    let parentGroup = null;
+    let opts = {};
+    if (parentOrOpts && parentOrOpts.isObject3D) {
+      parentGroup = parentOrOpts;
+      opts = maybeOpts || {};
+    } else {
+      opts = parentOrOpts || {};
     }
-    return out;
+
+    const {
+      scale = 1,
+      castShadow = false,
+      receiveShadow = true,
+      roughness = 0.72,
+      metalness = 0.25,
+      doubleSided = false,
+      alignBottom = true,
+    } = opts;
+
+    try {
+      const model = await this.loadProp(modelName, { roughness, metalness, doubleSided });
+      model.scale.setScalar(scale);
+      model.updateMatrixWorld(true);
+
+      if (alignBottom) {
+        const box = new THREE.Box3().setFromObject(model);
+        if (Number.isFinite(box.min.y)) {
+          model.position.y -= box.min.y;
+          model.updateMatrixWorld(true);
+        }
+      }
+
+      // Convert plain transform descriptors { x, y, z, rx, ry, rz, s } to Matrix4
+      const dummy = new THREE.Object3D();
+      const matrices = items.map((it) => {
+        if (it && it.isMatrix4) return it;
+        dummy.position.set(it.x || 0, it.y || 0, it.z || 0);
+        dummy.rotation.set(it.rx || 0, it.ry || 0, it.rz || 0);
+        const s = it.s ?? 1;
+        dummy.scale.set(s, s, s);
+        dummy.updateMatrix();
+        return dummy.matrix.clone();
+      });
+
+      const byMat = new Map();
+      model.traverse((obj) => {
+        if (!obj.isMesh || !obj.geometry || !obj.material) return;
+        const prepped = this._prepGeometryForMerge(obj.geometry, obj.matrixWorld);
+        let entry = byMat.get(obj.material.uuid);
+        if (!entry) {
+          entry = { material: obj.material, geos: [] };
+          byMat.set(obj.material.uuid, entry);
+        }
+        entry.geos.push(prepped);
+      });
+
+      const out = new THREE.Group();
+      out.name = `inst_${modelName}`;
+      out.userData.skipBatch = true;
+      for (const entry of byMat.values()) {
+        const merged = mergeGeometries(entry.geos, false);
+        for (const g of entry.geos) g.dispose();
+        if (!merged) continue;
+        const inst = new THREE.InstancedMesh(merged, entry.material, matrices.length);
+        inst.castShadow = castShadow;
+        inst.receiveShadow = receiveShadow;
+        for (let i = 0; i < matrices.length; i++) {
+          inst.setMatrixAt(i, matrices[i]);
+        }
+        inst.instanceMatrix.needsUpdate = true;
+        inst.computeBoundingSphere();
+        out.add(inst);
+      }
+
+      if (parentGroup) parentGroup.add(out);
+      return out;
+    } catch {
+      return new THREE.Group();
+    }
   }
 }
 

@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
 import { mulberry32 } from '../core/Renderer.js';
-import { getRegionForCell, LAGOS_MAP_CONFIG } from './LagosRegions.js';
+import { getRegionForCell, LAGOS_MAP_CONFIG, BANANA_ISLAND_GATES } from './LagosRegions.js';
 
 /**
  * StreetFurniture.js (4-Region Lagos Street Infrastructure + Solid Colliders)
@@ -248,6 +248,16 @@ export default class StreetFurniture {
     const trafficTransforms = [];
     const benchTransforms = [];
     const dumpsterTransforms = [];
+
+    // New Lagos 3D Upgrade Pack — GPU-Instanced Poly Haven + ToxSam CC0 Hero Props!
+    const barrierTransforms     = [];
+    const cctvTransforms        = [];
+    const fountainTransforms    = [];
+    const bananaPlantTransforms = [];
+    const cartTransforms        = [];
+    const jerrycanTransforms    = [];
+    const barrelTransforms      = [];
+    const tyreTransforms        = [];
     let busStopIdx = 0;
 
     // 1. Overhead NEPA Poles & Sagging Cables — STRICTLY Rural & Ghetto ONLY!
@@ -299,11 +309,26 @@ export default class StreetFurniture {
           this._group.add(this._makeEstateLamp(cx + 15, cz + halfB - 1.3, 0));
           this._group.add(this._makeEstateLamp(cx,      cz - halfB + 1.3, Math.PI));
           benchTransforms.push({ x: cx - 7, y: 0.09, z: cz + halfB - 1.8, ry: 0, s: 2.3 });
+
+          // Luxury Courtyard Stone Fountains & Tropical Banana Plants in Banana Island estates
+          if ((r + c) % 3 === 0 && !(r === 8 && c === 8) && !(r === 9 && c === 10) && fountainTransforms.length < 7) {
+            const fx = cx + 10.5;
+            const fz = cz + 12.0;
+            fountainTransforms.push({ x: fx, y: 0.04, z: fz, ry: rand() * Math.PI * 2, s: 0.62 });
+            this.colliders.push({ x: fx, z: fz, w: 4.1, d: 4.1, h: 1.4, rotY: 0, kind: 'fountain' });
+          }
+          if ((r + c) % 2 === 0 && bananaPlantTransforms.length < 44) {
+            bananaPlantTransforms.push({ x: cx + 18.2, y: 0.04, z: cz + 18.2, ry: rand() * Math.PI * 2, s: 2.1 + rand() * 0.45 });
+          }
         } else if (reg.id === 'first_class') {
           lightTransforms.push({ x: cx - 14, y: 0.09, z: cz + halfB - 1.3, ry: 0, s: 6.7 });
           lightTransforms.push({ x: cx + 14, y: 0.09, z: cz - halfB + 1.3, ry: Math.PI, s: 6.7 });
           if ((r + c) % 2 === 0) {
             benchTransforms.push({ x: cx, y: 0.09, z: cz + halfB - 2.0, ry: 0, s: 2.3 });
+          }
+          // Estate boulevard CCTV cameras mounted near major Lekki / VI junctions
+          if ((r === 7 || r === 9) && (c === 2 || c === 4) && cctvTransforms.length < 8) {
+            cctvTransforms.push({ x: cx - 14.0, y: 5.1, z: cz + halfB - 1.4, ry: -Math.PI * 0.25, s: 1.35 });
           }
         } else if (reg.id === 'ghetto') {
           if ((r + c) % 2 === 0) {
@@ -327,18 +352,90 @@ export default class StreetFurniture {
               this._group.add(this._makeMarketStall(cx + sx, cz - halfB + 3.6, Math.PI, rand));
             }
           }
-          // "I Better Pass My Neighbor" portable generators tucked beside ghetto shops
+          // "I Better Pass My Neighbor" portable generators + real 3D Fuel Jerrycans!
           if (rand() < 0.65) {
             this._group.add(this._makePortableGenerator(cx + 12, cz - halfB + 3.2, Math.PI));
+            if (jerrycanTransforms.length < 22) {
+              jerrycanTransforms.push({ x: cx + 13.0, y: 0.09, z: cz - halfB + 3.2, ry: rand() * Math.PI * 2, s: 1.45 });
+              if (rand() < 0.5) {
+                jerrycanTransforms.push({ x: cx + 13.45, y: 0.09, z: cz - halfB + 3.55, ry: rand() * Math.PI * 2, s: 1.38 });
+              }
+            }
           }
           if (rand() < 0.4) {
             dumpsterTransforms.push({ x: cx + halfB - 3.2, y: 0.09, z: cz + 10, ry: -Math.PI / 2, s: 2.2 });
           }
-        } else if (reg.id === 'rural' && (r === 2 && c === 2 || rand() < 0.25)) {
-          this._group.add(this._makeMarketStall(cx + 12, cz + halfB - 4.0, 0, rand));
-          if (r === 2 && c === 2) {
-            this._group.add(this._makeMarketStall(cx - 12, cz + halfB - 4.0, 0, rand));
+          // Weathered 55-gallon metal barrels & vulcanizer rubber tyres tucked in ghetto alleys
+          if (rand() < 0.52 && barrelTransforms.length < 28) {
+            barrelTransforms.push({ x: cx + halfB - 3.4, y: 0.09, z: cz - 9.5, ry: rand() * Math.PI * 2, s: 1.05 });
+            if (rand() < 0.55) {
+              barrelTransforms.push({ x: cx + halfB - 4.1, y: 0.09, z: cz - 8.8, ry: rand() * Math.PI * 2, s: 1.02 });
+            }
           }
+          if (rand() < 0.45 && tyreTransforms.length < 24) {
+            tyreTransforms.push({ x: cx - halfB + 3.4, y: 0.09, z: cz + 8.5, ry: rand() * Math.PI, s: 1.05 });
+            tyreTransforms.push({ x: cx - halfB + 3.7, y: 0.09, z: cz + 9.1, ry: rand() * Math.PI, s: 1.02 });
+          }
+          // Wooden street vendor / Mai Ruwa pushcart inside Mushin/Ajegunle setback
+          if (rand() < 0.22 && cartTransforms.length < 10) {
+            const pcx = cx + 4.5;
+            const pcz = cz + halfB - 4.8;
+            cartTransforms.push({ x: pcx, y: 0.09, z: pcz, ry: Math.PI * 0.5, s: 0.40 });
+            this.colliders.push({ x: pcx, z: pcz, w: 2.2, d: 1.4, h: 1.35, rotY: 0, kind: 'cart' });
+          }
+        } else if (reg.id === 'rural') {
+          if (r === 2 && c === 2 || rand() < 0.25) {
+            this._group.add(this._makeMarketStall(cx + 12, cz + halfB - 4.0, 0, rand));
+            if (r === 2 && c === 2) {
+              this._group.add(this._makeMarketStall(cx - 12, cz + halfB - 4.0, 0, rand));
+            }
+          }
+          // Lush Epe / Ibeju Banana & Plantain groves inside rural compounds!
+          if (rand() < 0.65 && bananaPlantTransforms.length < 44) {
+            bananaPlantTransforms.push({ x: cx - 17.5, y: 0.02, z: cz - 16.5, ry: rand() * Math.PI * 2, s: 2.15 + rand() * 0.55 });
+            if (rand() < 0.6 && bananaPlantTransforms.length < 44) {
+              bananaPlantTransforms.push({ x: cx - 15.2, y: 0.02, z: cz - 18.0, ry: rand() * Math.PI * 2, s: 1.85 + rand() * 0.45 });
+            }
+          }
+          // Rural wooden farm carts & water jerrycans
+          if (rand() < 0.16 && cartTransforms.length < 10) {
+            const pcx = cx - 8.5;
+            const pcz = cz + halfB - 5.2;
+            cartTransforms.push({ x: pcx, y: 0.04, z: pcz, ry: rand() * 0.6, s: 0.40 });
+            this.colliders.push({ x: pcx, z: pcz, w: 1.6, d: 2.2, h: 1.35, rotY: 0, kind: 'cart' });
+          }
+          if (rand() < 0.2 && jerrycanTransforms.length < 26) {
+            jerrycanTransforms.push({ x: cx + 14.5, y: 0.04, z: cz + halfB - 4.2, ry: rand() * Math.PI * 2, s: 1.45 });
+          }
+        }
+      }
+    }
+
+    // 2B. Banana Island Security Checkpoints: Jersey Concrete Barriers + Overhead CCTV!
+    for (const gate of BANANA_ISLAND_GATES) {
+      if (gate.id === 'north_gate') {
+        // North Causeway Gate (road along x = gate.x = 68, barrier wall along z = gate.z = 2)
+        for (const ox of [-6.0, 6.0]) {
+          for (const oz of [-3.2, 4.2]) {
+            const bx = gate.x + ox;
+            const bz = gate.z + oz;
+            barrierTransforms.push({ x: bx, y: 0.02, z: bz, ry: Math.PI / 2, s: 1.0 });
+            this.colliders.push({ x: bx, z: bz, w: 0.65, d: 1.65, h: 1.15, rotY: 0, kind: 'barrier' });
+          }
+          // High-mounted Security CCTV watching incoming Causeway traffic
+          cctvTransforms.push({ x: gate.x + ox * 1.12, y: 4.85, z: gate.z - 0.85, ry: Math.PI, s: 1.4 });
+        }
+      } else {
+        // West Ikoyi Gate (road along z = gate.z = 68, barrier wall along x = gate.x = 2)
+        for (const oz of [-6.0, 6.0]) {
+          for (const ox of [-3.2, 4.2]) {
+            const bx = gate.x + ox;
+            const bz = gate.z + oz;
+            barrierTransforms.push({ x: bx, y: 0.02, z: bz, ry: 0, s: 1.0 });
+            this.colliders.push({ x: bx, z: bz, w: 1.65, d: 0.65, h: 1.15, rotY: 0, kind: 'barrier' });
+          }
+          // High-mounted Security CCTV watching incoming Ikoyi Link traffic
+          cctvTransforms.push({ x: gate.x - 0.85, y: 4.85, z: gate.z + oz * 1.12, ry: -Math.PI / 2, s: 1.4 });
         }
       }
     }
@@ -354,14 +451,24 @@ export default class StreetFurniture {
       }
     }
 
-    // 4. Spawn GPU-Instanced Kenney GLBs (1 draw call per mesh type!)
-    assets.spawnInstancedProp('light_single',  lightTransforms,    this._group, { castShadow: false });
-    assets.spawnInstancedProp('light_traffic', trafficTransforms,  this._group, { castShadow: false });
-    assets.spawnInstancedProp('bench',         benchTransforms,    this._group, { castShadow: false });
-    assets.spawnInstancedProp('dumpster',      dumpsterTransforms, this._group, { castShadow: false });
-
-    // Batch all static stalls, poles, bus stops & estate lamps into 4 regional quadrants!
+    // Batch all static stalls, poles, bus stops & estate lamps into 4 regional quadrants FIRST!
     assets.batchStaticGroup(this._group, { quadrants: true, cellSize: 430 });
+
+    // 4. Spawn GPU-Instanced Kenney Urban Props (fixed exact GLB filenames — 1 draw call each!)
+    assets.spawnInstancedProp('detail-light-single',  lightTransforms,    this._group, { castShadow: false });
+    assets.spawnInstancedProp('detail-light-traffic', trafficTransforms,  this._group, { castShadow: false });
+    assets.spawnInstancedProp('detail-bench',         benchTransforms,    this._group, { castShadow: false });
+    assets.spawnInstancedProp('detail-dumpster-open', dumpsterTransforms, this._group, { castShadow: false });
+
+    // 5. Spawn GPU-Instanced Lagos 3D Upgrade Pack (Poly Haven + ToxSam CC0 Hero Models!)
+    assets.spawnInstancedProp('barrier',      barrierTransforms,     this._group, { castShadow: true });
+    assets.spawnInstancedProp('cctv',         cctvTransforms,        this._group, { castShadow: false });
+    assets.spawnInstancedProp('fountain',     fountainTransforms,    this._group, { castShadow: true });
+    assets.spawnInstancedProp('banana_plant', bananaPlantTransforms, this._group, { castShadow: false, doubleSided: true });
+    assets.spawnInstancedProp('cart',         cartTransforms,        this._group, { castShadow: true });
+    assets.spawnInstancedProp('jerrycan',     jerrycanTransforms,    this._group, { castShadow: false });
+    assets.spawnInstancedProp('barrel',       barrelTransforms,      this._group, { castShadow: false });
+    assets.spawnInstancedProp('tyre',         tyreTransforms,        this._group, { castShadow: false });
 
     // Emit ALL Rural + Ghetto sagging NEPA cables in 1 single LineSegments draw call!
     if (this._wirePoints.length > 0) {
