@@ -21,6 +21,7 @@ import StatsHUD from './ui/StatsHUD.js';
 import MiniMap from './ui/MiniMap.js';
 import RegionHUD from './ui/RegionHUD.js';
 import TransportSystem from './systems/TransportSystem.js';
+import MissionSystem from './systems/MissionSystem.js';
 import {
   hasBananaIslandAccess,
   LAGOS_MAP_CONFIG,
@@ -179,12 +180,13 @@ const regionHUD = new RegionHUD(player, {
   transportSystem,
   onUnlockBananaIsland: () => collisionSystem.unlockBananaIslandGates(),
 });
+const missionSystem = new MissionSystem(renderer.scene, player, playerState);
 
 // Debug handle from the browser console:
 window.Naija = {
   renderer, input, time, player, mobileControls,
-  worldBuilder, ambientDetails, streetFurniture, assets,
-  playerState, statsHUD, miniMap, regionHUD, transportSystem,
+  worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, assets,
+  playerState, statsHUD, miniMap, regionHUD, transportSystem, missionSystem,
   regions: LAGOS_REGIONS,
 };
 
@@ -392,6 +394,7 @@ function frame(now) {
   renderer.updateEnvironment(env, player.position);
   streetFurniture.setNightFactor(env.nightFactor ?? 0, activeRegion?.power);
   trafficAndCrowds.update(dt, player.position);
+  missionSystem.update(dt, player.position);
 
   waterSystem.update();
 

@@ -137,15 +137,17 @@ class AssetManager {
   /* NEPA dynamic night/power lighting registry                               */
   /* ------------------------------------------------------------------------ */
 
-  registerNepaMaterial(material, { maxIntensity = 1.1, generatorBacked = false } = {}) {
-    this._nepaMaterials.push({ material, maxIntensity, generatorBacked });
-    this._applyNepaToEntry({ material, maxIntensity, generatorBacked });
+  registerNepaMaterial(material, { maxIntensity = 1.1, minIntensity = 0, generatorBacked = false } = {}) {
+    const entry = { material, maxIntensity, minIntensity, generatorBacked };
+    this._nepaMaterials.push(entry);
+    this._applyNepaToEntry(entry);
     return material;
   }
 
   _applyNepaToEntry(entry) {
     const powered = this._nepaPowerOn || entry.generatorBacked;
-    const strength = powered ? entry.maxIntensity * this._nightFactor : 0;
+    const base = entry.minIntensity || 0;
+    const strength = powered ? base + (entry.maxIntensity - base) * this._nightFactor : 0;
     entry.material.emissiveIntensity = strength;
   }
 

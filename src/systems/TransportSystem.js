@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
+import { buildLagosOkada } from '../world/OkadaBuilder.js';
 import {
   BANANA_ISLAND_GATES,
   getRegionAt,
@@ -226,39 +227,50 @@ export default class TransportSystem {
   _spawnRideVehicle(mode) {
     const holder = new THREE.Group();
     holder.name = 'active_ride_vehicle';
+    this._rideWheels = [];
 
-    // Immediate sleek placeholder chassis while GLB attaches (0ms visual delay!)
     const isBike = mode.vehicleType === 'okada';
+    if (isBike) {
+      // Real sculpted 3D Lagos Bajaj Boxer Okada Motorcycle + Helmeted Rider + Player Pillion!
+      const okada = buildLagosOkada({
+        color: '#c62828',
+        includeRider: true,
+        includePassenger: true,
+      });
+      this._rideWheels = okada.wheels;
+      holder.add(okada.group);
+      this.scene.add(holder);
+      return holder;
+    }
+
+    // Immediate sleek placeholder chassis while Kenney GLB attaches (0ms visual delay!)
     const baseColor =
       mode.id === 'danfo' ? '#F5B800' :
-      mode.id === 'bolt'  ? '#2ecc71' :
-      mode.id === 'uber'  ? '#16191f' : '#c62828';
+      mode.id === 'bolt'  ? '#c0c8d0' : '#16191f';
 
     const fallback = new THREE.Mesh(
-      new THREE.BoxGeometry(isBike ? 0.7 : 2.0, isBike ? 1.0 : 1.5, isBike ? 1.8 : 4.2),
+      new THREE.BoxGeometry(2.0, 1.4, 4.2),
       new THREE.MeshStandardMaterial({ color: baseColor, roughness: 0.4, metalness: 0.3 })
     );
-    fallback.position.y = isBike ? 0.55 : 0.85;
+    fallback.position.y = 0.85;
     holder.add(fallback);
 
-    if (!isBike) {
-      const modelMap = {
-        danfo: ['van', 'danfo', 1.66],
-        bolt:  ['sedan', 'lagos_sedan', 1.58],
-        uber:  ['suv-luxury', 'lekki_suv', 1.64],
-        sedan: ['sedan', 'lagos_sedan', 1.58],
-        suv:   ['suv-luxury', 'lekki_suv', 1.64],
-      };
-      const [modelName, variant, scale] = modelMap[mode.vehicleType] || modelMap.sedan;
-      assets.loadVehicle(modelName, variant).then((car) => {
-        if (!holder.parent) return;
-        holder.remove(fallback);
-        car.scale.setScalar(scale);
-        const box = new THREE.Box3().setFromObject(car);
-        car.position.y -= box.min.y;
-        holder.add(car);
-      }).catch(() => {});
-    }
+    const modelMap = {
+      danfo: ['van', 'danfo', 1.66],
+      bolt:  ['sedan', 'silver', 1.58],
+      uber:  ['suv-luxury', 'black', 1.64],
+      sedan: ['sedan', 'silver', 1.58],
+      suv:   ['suv-luxury', 'black', 1.64],
+    };
+    const [modelName, variant, scale] = modelMap[mode.vehicleType] || modelMap.sedan;
+    assets.loadVehicle(modelName, variant).then((car) => {
+      if (!holder.parent) return;
+      holder.remove(fallback);
+      car.scale.setScalar(scale);
+      const box = new THREE.Box3().setFromObject(car);
+      car.position.y -= box.min.y;
+      holder.add(car);
+    }).catch(() => {});
 
     this.scene.add(holder);
     return holder;
@@ -422,6 +434,12 @@ export default class TransportSystem {
 
     this._vehicleGroup.position.set(curX, 0.04, curZ);
     this._vehicleGroup.rotation.y = yaw;
+
+    // Spin spoked Okada wheels authentically proportional to forward speed!
+    if (this._rideWheels?.length) {
+      const spin = r.mode.speed * speedMult * safeDt * 2.8;
+      for (const w of this._rideWheels) w.rotation.x += spin;
+    }
 
     // Keep player physics body & camera smoothly tracking the moving vehicle!
     if (this.player?.body) {

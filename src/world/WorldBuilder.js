@@ -75,20 +75,40 @@ export default class WorldBuilder {
   _initSharedMaterials() {
     if (this._mats) return this._mats;
 
-    // NEPA-dependent Mainland windows
+    // NEPA-dependent Mainland windows (subtle interior warmth in daylight -> bright warm glow at dusk/night!)
     const winTex = assets.getLagosWindowTextures();
     const winMat = new THREE.MeshStandardMaterial({
       map: winTex.map,
       emissiveMap: winTex.emissiveMap,
       emissive: new THREE.Color('#ffcf7a'),
-      emissiveIntensity: 0,
-      roughness: 0.25,
-      metalness: 0.35,
+      emissiveIntensity: 0.18,
+      roughness: 0.18,
+      metalness: 0.45,
+      envMapIntensity: 1.25,
     });
-    assets.registerNepaMaterial(winMat, { maxIntensity: 1.0, generatorBacked: false });
+    assets.registerNepaMaterial(winMat, { minIntensity: 0.16, maxIntensity: 1.15, generatorBacked: false });
 
     const winMatPowered = winMat.clone();
-    assets.registerNepaMaterial(winMatPowered, { maxIntensity: 1.05, generatorBacked: true });
+    assets.registerNepaMaterial(winMatPowered, { minIntensity: 0.22, maxIntensity: 1.25, generatorBacked: true });
+
+    // Glowing Exterior Building Light Bulbs / Porch Lamps / Shop Security Bulbs!
+    const bulbMat = new THREE.MeshStandardMaterial({
+      color: '#fff9e6',
+      emissive: new THREE.Color('#ffd073'),
+      emissiveIntensity: 0.65,
+      roughness: 0.15,
+      metalness: 0.05,
+    });
+    assets.registerNepaMaterial(bulbMat, { minIntensity: 0.55, maxIntensity: 2.5, generatorBacked: false });
+
+    const bulbMatPowered = new THREE.MeshStandardMaterial({
+      color: '#fffdf2',
+      emissive: new THREE.Color('#ffe094'),
+      emissiveIntensity: 0.85,
+      roughness: 0.12,
+      metalness: 0.05,
+    });
+    assets.registerNepaMaterial(bulbMatPowered, { minIntensity: 0.75, maxIntensity: 2.8, generatorBacked: true });
 
     const towerTex = assets.getGlassTowerTextures();
     const towerMat = new THREE.MeshStandardMaterial({
@@ -215,7 +235,7 @@ export default class WorldBuilder {
     const boreSignMat = new THREE.MeshStandardMaterial({ map: boreSignTex, roughness: 0.45 });
 
     this._mats = {
-      winMat, winMatPowered, towerMat, mansionGlassMat, poolWaterMat,
+      winMat, winMatPowered, bulbMat, bulbMatPowered, towerMat, mansionGlassMat, poolWaterMat,
       shutterMat, ironMat, darkCorridor, tankBlackMat, drumBlueMat, mikanoMat,
       acWhiteMat, marbleMat, charcoalAccentMat, woodSlatMat, goldTrimMat, woodMat,
       concreteTrimMat, blockGreyMat, courtyardPaverMat, luxuryDrivewayMat, luxuryLawnMat,
@@ -223,6 +243,69 @@ export default class WorldBuilder {
       awningMats, kioskMats, viCanopyMat, beaconMat, glassRailMat, boreSignMat,
     };
     return this._mats;
+  }
+
+  /**
+   * Real 3D Framed Window with protruding surround, concrete window sill &
+   * reflective glass pane (visible on Front, Back, Left & Right walls!).
+   */
+  _addFramedWindow(parent, x, y, z, rotY = 0, w = 1.45, h = 1.45, powered = false) {
+    const M = this._mats;
+    const wg = new THREE.Group();
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, h + 0.16, 0.14), M.charcoalAccentMat);
+    wg.add(frame);
+
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.32, 0.12, 0.28), M.concreteTrimMat);
+    sill.position.set(0, -h / 2 - 0.08, 0.06);
+    wg.add(sill);
+
+    const pane = new THREE.Mesh(
+      new THREE.BoxGeometry(w, h, 0.18),
+      powered ? M.winMatPowered : M.winMat
+    );
+    wg.add(pane);
+
+    wg.position.set(x, y, z);
+    wg.rotation.y = rotY;
+    parent.add(wg);
+  }
+
+  /**
+   * Real 3D Exterior Building Light Bulb / Wall Sconce / Shop Porch Lamp:
+   * mounting plate, angled arm/hood, and warm glowing glass bulb globe!
+   */
+  _addWallLightBulb(parent, x, y, z, rotY = 0, powered = false, luxury = false) {
+    const M = this._mats;
+    const lg = new THREE.Group();
+
+    const plate = new THREE.Mesh(
+      new THREE.BoxGeometry(0.18, 0.22, 0.06),
+      luxury ? M.goldTrimMat : M.ironMat
+    );
+    plate.position.set(0, 0, 0.03);
+    lg.add(plate);
+
+    const arm = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.05, 0.28), luxury ? M.goldTrimMat : M.ironMat);
+    arm.position.set(0, 0.04, 0.16);
+    lg.add(arm);
+
+    const shade = new THREE.Mesh(
+      new THREE.ConeGeometry(luxury ? 0.15 : 0.18, 0.12, 5),
+      luxury ? M.goldTrimMat : M.ironMat
+    );
+    shade.position.set(0, 0.02, 0.28);
+    lg.add(shade);
+
+    const bulb = new THREE.Mesh(
+      new THREE.SphereGeometry(luxury ? 0.115 : 0.105, 5, 4),
+      powered ? M.bulbMatPowered : M.bulbMat
+    );
+    bulb.position.set(0, -0.07, 0.28);
+    lg.add(bulb);
+
+    lg.position.set(x, y, z);
+    lg.rotation.y = rotY;
+    parent.add(lg);
   }
 
   getDistrictAt(x, z) {
@@ -418,10 +501,15 @@ export default class WorldBuilder {
       const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.1), M.woodMat);
       door.position.set(0, 1.35, d / 2 + 0.04);
       house.add(door);
+      // Glowing veranda light bulb above front door!
+      this._addWallLightBulb(house, 0, 2.72, d / 2 + 0.04, 0, false, false);
+      // Crisp 3D framed windows on Front, Back & Side walls!
       for (const wx of [-w * 0.3, w * 0.3]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(1.15, 1.1, 0.1), M.winMat);
-        win.position.set(wx, 1.8, d / 2 + 0.05);
-        house.add(win);
+        this._addFramedWindow(house, wx, 1.85, d / 2 + 0.04, 0, 1.25, 1.15, false);
+        this._addFramedWindow(house, wx, 1.85, -d / 2 - 0.04, Math.PI, 1.25, 1.15, false);
+      }
+      for (const sx of [-1, 1]) {
+        this._addFramedWindow(house, sx * (w / 2 + 0.04), 1.85, 0, sx > 0 ? Math.PI / 2 : -Math.PI / 2, 1.3, 1.15, false);
       }
 
       this._addPitchedRoof(house, w, d + 2.0, h + 0.2, roofColor, true);
@@ -477,10 +565,11 @@ export default class WorldBuilder {
       opening.position.set(0, corridorH / 2 + 0.05, zSign * (d / 2 + 0.02));
       group.add(opening);
 
-      // Painted lintel above corridor entrance
+      // Painted lintel + glowing security light bulb above corridor entrance!
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(corridorW + 0.5, 0.24, 0.3), M.concreteTrimMat);
       lintel.position.set(0, corridorH + 0.16, zSign * (d / 2 + 0.06));
       group.add(lintel);
+      this._addWallLightBulb(group, 0, corridorH + 0.48, zSign * (d / 2 + 0.05), zSign > 0 ? 0 : Math.PI, false, false);
     }
 
     // Exposed external PVC waste/rain drainpipe running vertically down front corner
@@ -555,10 +644,24 @@ export default class WorldBuilder {
 
         for (let wi = 0; wi < winCount; wi++) {
           const wx = -w / 2 + 1.3 + ((w - 2.6) * wi) / Math.max(1, winCount - 1);
-          const win = new THREE.Mesh(new THREE.BoxGeometry(1.3, 1.4, 0.1), M.winMat);
-          win.position.set(wx, fy + 1.6, faceZ + zSign * 0.05);
-          win.rotation.y = rotY;
-          group.add(win);
+          this._addFramedWindow(group, wx, fy + 1.6, faceZ + zSign * 0.05, rotY, 1.35, 1.42, false);
+        }
+        // Veranda security bulb on upper floor front face!
+        if (fi === 0) {
+          this._addWallLightBulb(group, 0, fy + 2.55, faceZ + zSign * 0.05, rotY, false, false);
+        }
+      }
+    }
+
+    // Framed burglar-proof windows on BOTH SIDE WALLS (±X) so no wall is ever blank!
+    const sideWinCount = Math.max(2, Math.floor((d - 1.5) / 3.4));
+    for (const sx of [-1, 1]) {
+      const sRotY = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      for (let f = 0; f < floors; f++) {
+        const fy = f * floorH + 1.65;
+        for (let wi = 0; wi < sideWinCount; wi++) {
+          const wz = -d / 2 + 1.6 + ((d - 3.2) * wi) / Math.max(1, sideWinCount - 1);
+          this._addFramedWindow(group, sx * (w / 2 + 0.05), fy, wz, sRotY, 1.25, 1.35, false);
         }
       }
     }
@@ -615,10 +718,15 @@ export default class WorldBuilder {
       }
     }
 
-    // Cantilevered steel-and-glass main entrance canopy + illuminated lobby sign band
+    // Cantilevered steel-and-glass main entrance canopy + glowing ceiling lobby downlight bulbs!
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.28, 3.0), M.viCanopyMat);
     canopy.position.set(0, 4.1, podD / 2 + 1.35);
     group.add(canopy);
+    for (const bx of [-w * 0.22, 0, w * 0.22]) {
+      const lobbyBulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), M.bulbMatPowered);
+      lobbyBulb.position.set(bx, 3.88, podD / 2 + 1.55);
+      group.add(lobbyBulb);
+    }
 
     // 2. Stepped Multi-Tier Reflective Glass Tower Shaft (lower 65% + upper stepped setback 35%)!
     const lowerH = Math.max(8, (h - podH) * 0.66);
@@ -753,19 +861,32 @@ export default class WorldBuilder {
     glassRail.position.set(w * 0.28, 4.55, d / 2 + 1.44);
     group.add(glassRail);
 
-    // Real 3D framed windows with projecting concrete hoods on Front, Back & Sides!
+    // Real 3D framed windows with projecting sills on Front, Back & BOTH Sides!
     for (const zSign of [-1, 1]) {
+      const rotY = zSign > 0 ? 0 : Math.PI;
       for (const wx of [-w * 0.25, w * 0.26]) {
         for (const wy of [1.9, 5.55]) {
           if (zSign === 1 && wy > 4 && wx < 0) continue; // covered by cantilevered box
-          const frame = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.85, 0.26), M.charcoalAccentMat);
-          frame.position.set(wx, wy, zSign * (d / 2 + 0.08));
-          group.add(frame);
-          const win = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.55, 0.30), M.winMatPowered);
-          win.position.set(wx, wy, zSign * (d / 2 + 0.10));
-          group.add(win);
+          this._addFramedWindow(group, wx, wy, zSign * (d / 2 + 0.08), rotY, 2.1, 1.58, true);
         }
       }
+    }
+    for (const sx of [-1, 1]) {
+      const sRot = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      for (const wz of [-d * 0.24, d * 0.24]) {
+        for (const wy of [1.9, 5.55]) {
+          this._addFramedWindow(group, sx * (w / 2 + 0.08), wy, wz, sRot, 1.8, 1.5, true);
+        }
+      }
+    }
+    // Glowing luxury wall sconces flanking portico, balcony & compound gate pillars!
+    this._addWallLightBulb(group, -w * 0.38, 2.7, d / 2 + 1.65, 0, true, true);
+    this._addWallLightBulb(group, -w * 0.04, 2.7, d / 2 + 1.65, 0, true, true);
+    this._addWallLightBulb(group, w * 0.28, 6.6, d / 2 + 0.08, 0, true, true);
+    for (const s of [-1, 1]) {
+      const gateLamp = new THREE.Mesh(new THREE.SphereGeometry(0.16, 8, 6), M.bulbMatPowered);
+      gateLamp.position.set(s * 2.25, 2.38, d / 2 + 3.2);
+      group.add(gateLamp);
     }
 
     this._addPitchedRoof(group, w, d, h, roofColor, false);
@@ -834,7 +955,8 @@ export default class WorldBuilder {
       core.receiveShadow = true;
       wg.add(core);
 
-      // 3D Recessed Balcony Galleries + Iron Railings on EVERY upper floor!
+      // 3D Recessed Balcony Galleries + Iron Railings + Framed Windows + Corridor Bulbs on EVERY floor!
+      const coreHalfD = (wingD - 1.8) / 2;
       for (let f = 1; f < floors; f++) {
         const fy = f * floorH;
         const slab = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.6, 0.28, wingD + 0.6), M.concreteTrimMat);
@@ -846,9 +968,29 @@ export default class WorldBuilder {
           rail.position.set(0, fy + 0.62, fz);
           wg.add(rail);
         }
+
+        // Real 3D Framed Upper-Floor Shop/Office Windows + Warm Veranda Bulbs on BOTH Front & Back!
+        for (let wx = -wingW / 2 + 2.8; wx <= wingW / 2 - 2.8; wx += 4.6) {
+          this._addFramedWindow(wg, wx, fy + 1.65, coreHalfD + 0.05, 0, 2.0, 1.55, isTech);
+          this._addFramedWindow(wg, wx, fy + 1.65, -coreHalfD - 0.05, Math.PI, 2.0, 1.55, isTech);
+        }
+        for (const bx of [-wingW * 0.32, 0, wingW * 0.32]) {
+          this._addWallLightBulb(wg, bx, fy + 2.75, coreHalfD + 0.06, 0, isTech, false);
+          this._addWallLightBulb(wg, bx, fy + 2.75, -coreHalfD - 0.06, Math.PI, isTech, false);
+        }
       }
 
-      // Ground-floor colonnade pillars + Poly Haven Rusty Metal Roll-Up Shop Shutters!
+      // Side Wall Framed Windows on Market Plaza ends (±X)!
+      for (const sx of [-1, 1]) {
+        const sRot = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        for (let f = 1; f < floors; f++) {
+          for (const sz of [-2.4, 2.4]) {
+            this._addFramedWindow(wg, sx * (wingW / 2 + 0.05), f * floorH + 1.65, sz, sRot, 1.8, 1.5, isTech);
+          }
+        }
+      }
+
+      // Ground-floor colonnade pillars + Poly Haven Rusty Metal Roll-Up Shop Shutters + Hanging Shop Bulbs!
       const colGeo = new THREE.BoxGeometry(0.42, floorH, 0.42);
       for (let px = -wingW / 2 + 1.0; px <= wingW / 2 - 1.0; px += 4.5) {
         for (const fz of [-wingD / 2, wingD / 2]) {
@@ -862,6 +1004,9 @@ export default class WorldBuilder {
         const shutter = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 0.14), M.shutterMat);
         shutter.position.set(sx, 1.25, -zSign * (wingD / 2 - 0.85));
         wg.add(shutter);
+
+        // Glowing warm shop light bulb directly over each market stall shutter!
+        this._addWallLightBulb(wg, sx, 2.55, -zSign * (wingD / 2 - 0.82), zSign > 0 ? Math.PI : 0, isTech, false);
 
         const shopSign = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.72, 0.14), assets.getShopSignMaterial(signIndex++));
         shopSign.position.set(sx, 2.85, -zSign * (wingD / 2 + 0.08));
@@ -986,6 +1131,26 @@ export default class WorldBuilder {
       const glass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 2.3, 0.14), M.mansionGlassMat);
       glass.position.set(0, wy, mz + d / 2 + 0.05);
       g.add(glass);
+      // Back facade curtain windows
+      const backGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.72, 2.1, 0.14), M.mansionGlassMat);
+      backGlass.position.set(0, wy, mz - d / 2 - 0.05);
+      g.add(backGlass);
+    }
+    // Framed architectural windows on BOTH Side walls (±X) of Banana Island Mansion!
+    for (const sx of [-1, 1]) {
+      const sRot = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+      for (const wz of [-d * 0.25, d * 0.25]) {
+        for (const wy of [2.4, 7.6]) {
+          this._addFramedWindow(g, sx * (w / 2 + 0.06), wy, mz + wz, sRot, 2.4, 1.9, true);
+        }
+      }
+    }
+    // Warm golden luxury architectural wall sconces flanking portico, sky-deck & estate pillars!
+    for (const lx of [-4.2, -1.6, 1.6, 4.2]) {
+      this._addWallLightBulb(g, lx, 3.8, mz + d / 2 + 0.1, 0, true, true);
+    }
+    for (const lx of [-w * 0.38, w * 0.38]) {
+      this._addWallLightBulb(g, lx, h * 0.52 + 2.2, mz + d / 2 + 0.65, 0, true, true);
     }
 
     const poolDeck = new THREE.Mesh(new THREE.BoxGeometry(11.5, 0.14, 6.2), M.marbleMat);
@@ -1018,6 +1183,10 @@ export default class WorldBuilder {
       const cap = new THREE.Mesh(new THREE.BoxGeometry(1.1, 0.25, 1.1), M.goldTrimMat);
       cap.position.set(sx * (gateW / 2 + 0.4), 3.65, edge);
       g.add(cap);
+      // Glowing warm estate gate pillar globe lamp!
+      const globe = new THREE.Mesh(new THREE.SphereGeometry(0.24, 10, 8), M.bulbMatPowered);
+      globe.position.set(sx * (gateW / 2 + 0.4), 4.02, edge);
+      g.add(globe);
     }
     const gate = new THREE.Mesh(new THREE.BoxGeometry(gateW, 2.7, 0.15), M.ironMat);
     gate.position.set(0, 1.35, edge);
