@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import assets from '../core/AssetManager.js';
 
 /**
  * OkadaBuilder.js
@@ -322,6 +323,15 @@ export function buildLagosOkada({
   if (includePassenger) {
     group.add(makeHelmetedRider(mats, tankMat, true));
   }
+
+  // Collapse 71 individual Okada sub-meshes by shared material into minimal
+  // batched draw calls while keeping spinning front/rear wheels & brake light live!
+  frontWheel.userData.skipBatch = true;
+  rearWheel.userData.skipBatch = true;
+  tailLight.userData.skipBatch = true;
+  assets.batchStaticGroup(frontWheel, { quadrants: false });
+  assets.batchStaticGroup(rearWheel, { quadrants: false });
+  assets.batchStaticGroup(group, { quadrants: false });
 
   return { group, wheels: [frontWheel, rearWheel], brakeMat };
 }

@@ -300,6 +300,26 @@ export default class PlayerState {
 
   }
 
+  getSnapshot() {
+    if (!this._data) return {};
+    return {
+      cash: Math.round((this._data.moneyKobo || 0) / 100),
+      bankBalance: Math.round((this._data.bankKobo || 0) / 100),
+      creditScore: this._data.creditScore || 580,
+      reputation: this._data.reputation || 0,
+      raw: JSON.parse(JSON.stringify(this._data)),
+    };
+  }
+
+  applySnapshot(record) {
+    const raw = record?.save_data?.raw || record?.raw;
+    if (!raw || typeof raw !== 'object') return false;
+    this._data = { ...this._data, ...raw };
+    if (typeof this.saveLocal === 'function') this.saveLocal();
+    this._emit('loaded', this._data);
+    this._emit('money', this.money);
+    return true;
+  }
 
   fromJSON(data) {
 

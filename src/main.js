@@ -9,6 +9,7 @@ import Landmarks  from './world/Landmarks.js';
 import StreetFurniture from './world/StreetFurniture.js';
 import AmbientDetails  from './world/AmbientDetails.js';
 import TrafficAndCrowds from './world/TrafficAndCrowds.js';
+import buildLagosBillboards from './world/LagosBillboards.js';
 import CollisionSystem from './world/CollisionSystem.js';
 import { Renderer } from './core/Renderer.js';
 import { InputManager } from './core/InputManager.js';
@@ -17,6 +18,7 @@ import { TimeSystem } from './world/TimeSystem.js';
 import assets from './core/AssetManager.js';
 import CharacterCreator from './ui/CharacterCreator.js';
 import PlayerState from './systems/PlayerState.js';
+import cloudSave from './systems/CloudSaveService.js';
 import StatsHUD from './ui/StatsHUD.js';
 import MiniMap from './ui/MiniMap.js';
 import RegionHUD from './ui/RegionHUD.js';
@@ -140,6 +142,7 @@ const trafficAndCrowds = new TrafficAndCrowds(
   renderer.scene
 );
 trafficAndCrowds.build();
+const lagosBillboards = buildLagosBillboards(renderer.scene);
 
 // ── Collision system ──
 // Solid colliders for every building, mansion wall, market stall, bus stop,
@@ -187,6 +190,7 @@ const regionHUD = new RegionHUD(player, {
 const missionSystem = new MissionSystem(renderer.scene, player, playerState);
 const economySystem = new EconomySystem(renderer.scene, playerState, {
   onToast: (msg) => missionSystem.showToast(msg),
+  getDistrictName: () => worldBuilder.getDistrictAt(player.position.x, player.position.z),
 });
 const housingSystem = new HousingSystem(renderer.scene, playerState, {
   onToast: (msg) => missionSystem.showToast(msg),
@@ -210,8 +214,8 @@ const drivingSystem = new DrivingAndPoliceSystem({
 // Debug handle from the browser console:
 window.Naija = {
   renderer, input, time, player, mobileControls,
-  worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, assets,
-  playerState, statsHUD, miniMap, regionHUD, transportSystem,
+  worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, lagosBillboards, assets,
+  playerState, cloudSave, statsHUD, miniMap, regionHUD, transportSystem,
   missionSystem, economySystem, housingSystem, drivingSystem,
   regions: LAGOS_REGIONS,
 };
@@ -392,6 +396,7 @@ function updateClockHud(dt) {
 /* -------------------------------------------------------------------------- */
 
 let lastTime = performance.now();
+let cloudSyncAccum = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
@@ -427,8 +432,20 @@ function frame(now) {
     transportSystem.getActiveVehiclePosition() || drivingSystem.getActiveVehiclePosition();
   trafficAndCrowds.update(dt, player.position, activePlayerVehPos);
   missionSystem.update(dt, player.position);
-  economySystem.update(player.position);
+  economySystem.update(player.position, dt);
   housingSystem.update(player.position);
+
+  // Silent background Supabase Cloud Auto-Sync every 45s once character is active
+  if (hasCreatedCharacter) {
+    cloudSyncAccum += dt;
+    if (cloudSyncAccum >= 45) {
+      cloudSyncAccum = 0;
+      cloudSave.saveToCloud(playerState, {
+        playerName: playerState.get?.('character')?.name || 'Lagos Hustler',
+        district: activeRegion?.name || 'Lagos',
+      });
+    }
+  }
 
   waterSystem.update();
 

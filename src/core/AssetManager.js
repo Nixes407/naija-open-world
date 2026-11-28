@@ -571,21 +571,44 @@ class AssetManager {
       paintTex = await this._getVehiclePaintTexture(paintVariant);
     }
 
+    // Reuse cached PBR glossy automotive materials & merge all static sub-meshes
+    // per car so every vehicle renders in ~1-2 draw calls instead of 10-14!
+    if (!this._vehMatCache) this._vehMatCache = new Map();
+    const matKey = `${modelName}|${paintVariant || 'default'}`;
+    let mats = this._vehMatCache.get(matKey);
+    if (!mats) {
+      let fallbackMap = null;
+      clone.traverse((c) => {
+        if (!fallbackMap && c.isMesh && c.material?.map) fallbackMap = c.material.map;
+      });
+      const tex = paintTex || fallbackMap || null;
+      mats = {
+        body: new THREE.MeshStandardMaterial({
+          map: tex,
+          color: new THREE.Color('#ffffff'),
+          roughness: 0.21,
+          metalness: 0.44,
+        }),
+        wheel: new THREE.MeshStandardMaterial({
+          map: tex,
+          color: new THREE.Color('#ffffff'),
+          roughness: 0.84,
+          metalness: 0.14,
+        }),
+      };
+      this._vehMatCache.set(matKey, mats);
+    }
+
     clone.traverse((child) => {
       if (!child.isMesh) return;
       const isWheel = child.name.includes('wheel');
       child.castShadow = !isWheel && !IS_MOBILE;
       child.receiveShadow = !isWheel;
-
-      const oldMat = child.material;
-      const mat = new THREE.MeshStandardMaterial({
-        map: paintTex || (oldMat && oldMat.map) || null,
-        color: new THREE.Color('#ffffff'),
-        roughness: isWheel ? 0.85 : 0.28,
-        metalness: isWheel ? 0.12 : 0.32,
-      });
-      child.material = mat;
+      child.material = isWheel ? mats.wheel : mats.body;
     });
+
+    // Merge all static body & wheel meshes inside the vehicle GLB into 1-2 batched draw calls!
+    this.batchStaticGroup(clone, { quadrants: false });
 
     return clone;
   }

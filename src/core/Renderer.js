@@ -143,14 +143,14 @@ export class Renderer {
     this.webgl.shadowMap.enabled = true;
     this.webgl.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
-    // ACES Filmic tone mapping + subtle exposure boost gives PBR asphalt,
-    // corrugated zinc, glass towers, and Danfo paint a grounded real-world look.
+    // ACES Filmic tone mapping + PC-GTA V sunlit daylight exposure gives PBR asphalt,
+    // architectural facades, glass towers, billboards, and Danfo paint crisp real-world pop.
     this.webgl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.webgl.toneMappingExposure = 1.08;
+    this.webgl.toneMappingExposure = 1.24;
 
     /* --------------------------------- Scene --------------------------------- */
     this.scene = new THREE.Scene();
-    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 95 : 120, this.isMobile ? 390 : 580);
+    this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 120 : 155, this.isMobile ? 440 : 680);
 
     // Real Poly Haven 360° Sky IBL Environment (gives glass skyscrapers, luxury
     // marble villas, cars & metal shutters crisp sky/cloud reflections!)
@@ -158,7 +158,7 @@ export class Renderer {
     this._pmrem.compileEquirectangularShader();
     this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
     this.scene.environment = this._envRT.texture;
-    this.scene.environmentIntensity = this.isMobile ? 0.55 : 0.82;
+    this.scene.environmentIntensity = this.isMobile ? 0.85 : 1.18;
 
     /* --------------------------------- Camera -------------------------------- */
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 4000);
@@ -506,12 +506,12 @@ export class Renderer {
     this.hemiLight.groundColor
       .setHex(COLORS.soilBounce)
       .lerp(this._tmpColor.setHex(COLORS.nightBounce), env.nightness);
-    const mobileLift = this.isMobile ? 0.35 : 0;
-    this.hemiLight.intensity = 0.24 + mobileLift + 0.6 * day + 0.85 * twilight;
+    const mobileLift = this.isMobile ? 0.42 : 0.16;
+    this.hemiLight.intensity = 0.36 + mobileLift + 0.72 * day + 0.88 * twilight;
 
     /* -------------------------------- Moonlight ------------------------------- */
     this.moonLight.color.setHex(COLORS.moon);
-    this.moonLight.intensity = 0.3 * env.nightness;
+    this.moonLight.intensity = 0.38 * env.nightness;
     this.moonLight.position.copy(focus).addScaledVector(this._sunDir, -120).setY(90);
     this.moonLight.target.position.copy(focus);
     this.moonLight.target.updateMatrixWorld();
@@ -522,7 +522,7 @@ export class Renderer {
     this.stars.visible = this.stars.material.opacity > 0.01;
 
     this.skyUniforms.uNightness.value = env.nightness;
-    this.scene.environmentIntensity = (this.isMobile ? 0.65 : 0.95) * (0.28 + 0.72 * (1 - env.nightness));
+    this.scene.environmentIntensity = (this.isMobile ? 0.88 : 1.22) * (0.34 + 0.66 * (1 - env.nightness));
 
     /* ------------------------------- Sky follows ------------------------------ */
     this.sky.position.copy(focus);

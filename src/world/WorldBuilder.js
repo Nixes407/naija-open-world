@@ -248,24 +248,38 @@ export default class WorldBuilder {
   }
 
   /**
-   * Real 3D Framed Window with protruding surround, concrete window sill &
-   * reflective glass pane (visible on Front, Back, Left & Right walls!).
+   * Real 3D PC-GTA Architectural Framed Window with protruding surround,
+   * overhead concrete sun-hood lintel, sill, aluminum mullions & reflective glass!
    */
   _addFramedWindow(parent, x, y, z, rotY = 0, w = 1.45, h = 1.45, powered = false) {
     const M = this._mats;
     const wg = new THREE.Group();
-    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.18, h + 0.16, 0.14), M.charcoalAccentMat);
+    const frame = new THREE.Mesh(new THREE.BoxGeometry(w + 0.22, h + 0.20, 0.16), M.charcoalAccentMat);
     wg.add(frame);
 
-    const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.32, 0.12, 0.28), M.concreteTrimMat);
-    sill.position.set(0, -h / 2 - 0.08, 0.06);
+    // Protruding concrete sun-hood lintel (signature Lagos architectural brow!)
+    const hood = new THREE.Mesh(new THREE.BoxGeometry(w + 0.36, 0.14, 0.34), M.concreteTrimMat);
+    hood.position.set(0, h / 2 + 0.10, 0.10);
+    wg.add(hood);
+
+    const sill = new THREE.Mesh(new THREE.BoxGeometry(w + 0.32, 0.12, 0.30), M.concreteTrimMat);
+    sill.position.set(0, -h / 2 - 0.08, 0.08);
     wg.add(sill);
 
     const pane = new THREE.Mesh(
-      new THREE.BoxGeometry(w, h, 0.18),
+      new THREE.BoxGeometry(w, h, 0.14),
       powered ? M.winMatPowered : M.winMat
     );
+    pane.position.z = 0.03;
     wg.add(pane);
+
+    // Crisp aluminum window cross-mullions (PC-GTA glass depth!)
+    const vBar = new THREE.Mesh(new THREE.BoxGeometry(0.06, h, 0.18), M.charcoalAccentMat);
+    vBar.position.z = 0.04;
+    wg.add(vBar);
+    const hBar = new THREE.Mesh(new THREE.BoxGeometry(w, 0.06, 0.18), M.charcoalAccentMat);
+    hBar.position.set(0, 0.08, 0.04);
+    wg.add(hBar);
 
     wg.position.set(x, y, z);
     wg.rotation.y = rotY;

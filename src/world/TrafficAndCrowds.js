@@ -92,8 +92,9 @@ const NPC_OUTFIT_COLORS = [
   '#F5B800', '#008751', '#C62828', '#1565C0', '#6A1B9A',
   '#EF6C00', '#00838F', '#AD1457', '#263238', '#2E7D32',
 ];
+const IS_MOBILE = typeof window !== 'undefined' && ('ontouchstart' in window || navigator.maxTouchPoints > 0);
 const SKIN_TONES = ['#3b2214', '#4f2d18', '#6b3e22', '#834f2c', '#9c643b'];
-const RIGGED_NPC_POOL_SIZE = 14; // 7 Male + 7 Female genuine animated Quaternius 3D humans!
+const RIGGED_NPC_POOL_SIZE = IS_MOBILE ? 8 : 14; // Mobile-tuned genuine animated Quaternius 3D humans!
 
 export default class TrafficAndCrowds {
   constructor(scene) {
@@ -221,8 +222,8 @@ export default class TrafficAndCrowds {
           if (nm.includes('eye')) return;
           const mat = obj.material ? obj.material.clone() : new THREE.MeshStandardMaterial();
           if (isFemale && nm.includes('superhero')) {
-            // Quaternius female body mesh has its own baked texture — gently tint toward Lagos outfits
-            mat.color = new THREE.Color('#ffffff').lerp(shirtCol, 0.35);
+            // Preserve crisp baked Nigerian Ankara blouse + Indigo jeans + warm melanin skin!
+            mat.color = new THREE.Color('#ffffff').lerp(shirtCol, 0.08);
           } else {
             mat.color = nm.includes('head') ? skinCol : shirtCol;
           }
@@ -492,6 +493,11 @@ export default class TrafficAndCrowds {
           car.brakeMat.emissiveIntensity = braking ? 2.4 : 0.18;
         }
         this._syncCarTransform(car);
+
+        // Distance-cull far vehicles so invisible traffic costs ZERO GPU draw calls!
+        const cullSq = IS_MOBILE ? 175 * 175 : 290 * 290;
+        const d2 = (playerPos.x - cx) ** 2 + (playerPos.z - cz) ** 2;
+        car.group.visible = d2 < cullSq;
       }
     }
 
@@ -503,6 +509,7 @@ export default class TrafficAndCrowds {
         this._reassignPoolToNearest(playerPos);
       }
 
+      const npcCullSq = IS_MOBILE ? 95 * 95 : 160 * 160;
       for (let i = 0; i < this._npcPool.length; i++) {
         const npc = this._npcPool[i];
         const a = npc.anchor;
@@ -519,9 +526,12 @@ export default class TrafficAndCrowds {
           a.yaw = Math.atan2(playerPos.x - a.baseX, playerPos.z - a.baseZ);
         }
 
+        const nd2 = (playerPos.x - a.x) ** 2 + (playerPos.z - a.z) ** 2;
+        const visible = nd2 < npcCullSq;
+        npc.wrapper.visible = visible;
         npc.wrapper.position.set(a.x, 0.02, a.z);
         npc.wrapper.rotation.y = a.yaw;
-        npc.mixer.update(safeDt);
+        if (visible) npc.mixer.update(safeDt);
       }
     }
 
