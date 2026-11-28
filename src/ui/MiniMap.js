@@ -151,10 +151,20 @@ export default class MiniMap {
         if (sy < -sd || sy > H + sd) return;
 
         const regColors = {
-          rural:       '#7cb342',
-          ghetto:      '#e67e22',
-          first_class: '#3498db',
-          celebrities: '#f1c40f',
+          rural:         '#7cb342',
+          epe:           '#7cb342',
+          ghetto:        '#e67e22',
+          oshodi:        '#e67e22',
+          alaba:         '#d84315',
+          mile12:        '#ef6c00',
+          ikeja:         '#00897b',
+          yaba:          '#5c6bc0',
+          lagos_island:  '#ec407a',
+          vi:            '#1e88e5',
+          lekki:         '#3498db',
+          first_class:   '#3498db',
+          banana_island: '#f1c40f',
+          celebrities:   '#f1c40f',
         };
         ctx.fillStyle = regColors[b.region] || (b.h > 15 ? '#3a5a8a' : '#2a4a3a');
         ctx.fillRect(

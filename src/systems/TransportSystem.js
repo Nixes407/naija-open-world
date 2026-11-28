@@ -113,42 +113,46 @@ export default class TransportSystem {
     }
 
     const startReg = getRegionAt(startX, startZ);
+    const destIsBanana = destReg.id === 'banana_island' || destReg.tierId === 'celebrities';
+    const startIsBanana = startReg.id === 'banana_island' || startReg.tierId === 'celebrities';
+    const startIsSouthWest = startReg.id === 'lekki' || startReg.id === 'vi' || startReg.id === 'lagos_island';
+    const destIsSouthWest = destReg.id === 'lekki' || destReg.id === 'vi' || destReg.id === 'lagos_island';
 
-    // Special routing: Entering OR leaving Banana Island (SE) MUST pass through a manned Causeway Gate!
-    if (destRegionId === 'celebrities' && startReg.id !== 'celebrities') {
-      if (startReg.id === 'first_class') {
-        // From Lekki/VI (SW) -> drive through West Ikoyi Gate (x=2, z=68)
+    // Special routing: Entering OR leaving Banana Island (SE) passes cleanly down the center
+    // of the 14m road directly underneath the manned Causeway / Ikoyi Gatehouse boom arm!
+    if (destIsBanana && !startIsBanana) {
+      if (startIsSouthWest) {
+        // From Lekki / VI / Lagos Island -> West Ikoyi Gate (x=8.4, z=68)
         pushIfFar(sxRoad, 68);
-        pushIfFar(-14, 68);
-        pushIfFar(2, 68);
+        pushIfFar(-12, 68);
+        pushIfFar(8.4, 68);
         pushIfFar(68, 68);
         pushIfFar(tx, 68);
         pushIfFar(tx, tz);
       } else {
-        // From Mainland (NW/NE) -> drive through North Causeway Gate (x=68, z=2)
+        // From Mainland (Epe, Alaba, Ikeja, Yaba, Oshodi, Mile 12) -> North Causeway Gate (x=68, z=8.4)
         pushIfFar(68, szRoad);
-        pushIfFar(68, -14);
-        pushIfFar(68, 2);
+        pushIfFar(68, -12);
+        pushIfFar(68, 8.4);
         pushIfFar(68, 68);
         pushIfFar(tx, 68);
         pushIfFar(tx, tz);
       }
-    } else if (startReg.id === 'celebrities' && destRegionId !== 'celebrities') {
-      if (destRegionId === 'first_class') {
+    } else if (startIsBanana && !destIsBanana) {
+      if (destIsSouthWest) {
         pushIfFar(sxRoad, 68);
-        pushIfFar(2, 68);
+        pushIfFar(8.4, 68);
         pushIfFar(tx, 68);
         pushIfFar(tx, tz);
       } else {
         pushIfFar(68, szRoad);
-        pushIfFar(68, 2);
+        pushIfFar(68, 8.4);
         pushIfFar(68, tz);
         pushIfFar(tx, tz);
       }
     } else {
-      // Standard Lagos road-grid route (never cuts across Banana Island perimeter!)
-      // Use x=0 or z=0 main cross-Lagos expressways cleanly
-      if (startReg.id !== destRegionId) {
+      // Standard Lagos road-grid route along main x=0 / z=0 expressways (never cuts through Banana Island!)
+      if (startReg.id !== destReg.id) {
         pushIfFar(0, szRoad);
         pushIfFar(0, tz);
         pushIfFar(tx, tz);
@@ -183,20 +187,20 @@ export default class TransportSystem {
     const etaSec = Math.max(4, Math.round(distance / mode.speed));
 
     // Check 1: LASG Okada ban / Commercial Danfo ban
-    if (!mode.allowedRegions.includes(destRegionId)) {
+    if (!mode.allowedRegions.includes(dest.id)) {
       return { allowed: false, blockedBy: 'transport_ban', reason: mode.banReason, fare, distance, etaSec, mode, dest };
     }
     if (mode.id === 'okada' && !mode.allowedRegions.includes(startReg.id)) {
       return {
         allowed: false,
         blockedBy: 'transport_ban',
-        reason: 'No Okadas operate inside Lekki Phase 1, VI, or Banana Island (LASG Ban)!',
+        reason: 'No Okadas operate on Lagos Island, VI, Lekki Phase 1, or Banana Island (LASG Ban)!',
         fare, distance, etaSec, mode, dest,
       };
     }
 
     // Check 2: Banana Island Security Gate Clearance
-    if (destRegionId === 'celebrities' && !hasBananaIslandAccess(this.playerState)) {
+    if (dest.id === 'banana_island' && !hasBananaIslandAccess(this.playerState)) {
       return {
         allowed: false,
         blockedBy: 'security_gate',
@@ -240,6 +244,8 @@ export default class TransportSystem {
     if (!isBike) {
       const modelMap = {
         danfo: ['van', 'danfo', 1.66],
+        bolt:  ['sedan', 'lagos_sedan', 1.58],
+        uber:  ['suv-luxury', 'lekki_suv', 1.64],
         sedan: ['sedan', 'lagos_sedan', 1.58],
         suv:   ['suv-luxury', 'lekki_suv', 1.64],
       };
@@ -361,7 +367,21 @@ export default class TransportSystem {
     if (!this.activeRide || !this._vehicleGroup) return;
     const r = this.activeRide;
     const safeDt = Math.min(dt, 0.05);
-    let move = r.mode.speed * safeDt;
+
+    // Slow down smoothly when approaching a Banana Island security gatehouse or inside a Lagos Go-Slow!
+    const curPos = this._vehicleGroup.position;
+    let speedMult = 1.0;
+    for (const gate of BANANA_ISLAND_GATES) {
+      if (Math.hypot(curPos.x - gate.x, curPos.z - gate.z) < 15) {
+        speedMult = Math.min(speedMult, 0.42);
+      }
+    }
+    const curReg = getRegionAt(curPos.x, curPos.z);
+    if (r.mode.id !== 'okada' && curReg.trafficJamLevel >= 0.85) {
+      speedMult = Math.min(speedMult, 0.62); // Realistic Oshodi / Balogun Go-Slow slowdown (Okada weaves past!)
+    }
+
+    let move = r.mode.speed * speedMult * safeDt;
 
     while (move > 0 && r.segIndex < r.waypoints.length - 1) {
       const a = r.waypoints[r.segIndex];

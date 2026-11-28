@@ -29,10 +29,16 @@ import {
  */
 
 const QUADRANT_BY_ID = {
-  rural:       'NW · Mainland Outskirts',
-  ghetto:      'NE · Mainland Core',
-  first_class: 'SW · Lekki / VI',
-  celebrities: 'SE · Island Waterfront',
+  epe:           'Epe Div · NW Outskirts',
+  alaba:         'Badagry Div · West Market',
+  ikeja:         'Ikeja Div · State Capital',
+  yaba:          'Mainland · Tech & Tejuosho',
+  oshodi:        'Ikeja Div · Mainland Core',
+  mile12:        'Ikorodu Div · NE Food Hub',
+  lagos_island:  'Lagos Island · Balogun CBD',
+  vi:            'Eti-Osa · Corporate Skyline',
+  lekki:         'Eti-Osa · First-Class Hub',
+  banana_island: 'Eti-Osa · Restricted Enclave',
 };
 
 export default class RegionHUD {
@@ -45,7 +51,7 @@ export default class RegionHUD {
     this._currentId = null;
     this._modalOpen = false;
     this._activeTab = 'ride';
-    this._selectedDest = 'first_class';
+    this._selectedDest = 'lekki';
     this._toastTimer = null;
     this._gatePromptCooldown = 0;
     this._gateModalOpen = false;
@@ -340,18 +346,18 @@ export default class RegionHUD {
     `;
     this._modalBody.appendChild(statusBar);
 
-    // Step 1: Pick Destination Region
+    // Step 1: Pick Destination District (All 10 Real Lagos Districts!)
     const destTitle = document.createElement('div');
-    destTitle.textContent = '1. Select Destination Region:';
+    destTitle.textContent = '1. Select Destination across Lagos (10 Districts · 5 IBILE Divisions):';
     Object.assign(destTitle.style, { fontSize: '12px', fontWeight: '700', color: '#FFD700', marginBottom: '7px' });
     this._modalBody.appendChild(destTitle);
 
     const destRow = document.createElement('div');
     Object.assign(destRow.style, {
       display: 'grid',
-      gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
-      gap: '7px',
-      marginBottom: '14px',
+      gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+      gap: '6px',
+      marginBottom: '12px',
     });
 
     for (const reg of REGION_LIST) {
@@ -361,17 +367,18 @@ export default class RegionHUD {
       btn.type = 'button';
       Object.assign(btn.style, {
         textAlign: 'left',
-        padding: '8px 10px',
+        padding: '7px 9px',
         borderRadius: '9px',
         border: active ? `2px solid ${reg.accentColor}` : '1px solid rgba(255,255,255,0.14)',
         background: active ? `${reg.badgeColor}44` : 'rgba(255,255,255,0.04)',
         color: '#fff',
         cursor: 'pointer',
       });
+      const jamTag = reg.trafficJamLevel >= 0.85 ? ' · 🚦 Go-Slow' : '';
       btn.innerHTML = `
-        <div style="font-size:12px;font-weight:800;color:${reg.accentColor}">${reg.tier} ${isHere ? '(Here)' : ''}</div>
-        <div style="font-size:10.5px;color:#dce6f7">${reg.name}</div>
-        <div style="font-size:9.5px;color:#9eb0cc;margin-top:2px">${reg.access.badge}</div>
+        <div style="font-size:11.5px;font-weight:800;color:${reg.accentColor}">${reg.name} ${isHere ? '(Here)' : ''}</div>
+        <div style="font-size:9.5px;color:#dce6f7">${reg.tier}${jamTag}</div>
+        <div style="font-size:9px;color:#9eb0cc;margin-top:2px">${reg.access.badge}</div>
       `;
       btn.addEventListener('click', () => {
         this._selectedDest = reg.id;
@@ -507,17 +514,17 @@ export default class RegionHUD {
 
       box.innerHTML = `
         <div style="display:flex;justify-content:space-between;align-items:center;gap:6px">
-          <span style="font-size:13px;font-weight:800;color:${color}">${reg.tier}</span>
+          <span style="font-size:13px;font-weight:800;color:${color}">${reg.name}</span>
           <span style="font-size:10px;padding:2px 7px;border-radius:999px;background:${color}28;color:${color};font-weight:700">${reg.access.badge}</span>
         </div>
-        <div style="font-size:11.5px;font-weight:700;color:#dce6f7">${reg.name} <span style="opacity:0.65;font-weight:500">(${quad})</span></div>
+        <div style="font-size:11px;font-weight:700;color:#dce6f7">${reg.tier} <span style="opacity:0.68;font-weight:500">· ${reg.division || quad}</span></div>
         <div style="font-size:10.5px;line-height:1.45;color:#b4c3db">
+          <div><b>🏪 Market:</b> ${reg.market?.name || 'Local Shops'} — ${reg.market?.specialty || ''}</div>
+          <div><b>🚦 Traffic & Crowds:</b> ${reg.trafficJamLevel >= 0.85 ? 'Heavy Go-Slow Hold-Ups' : reg.trafficJamLevel >= 0.55 ? 'Busy Rush-Hour Traffic' : 'Calm / Smooth'} · Crowd ${Math.round((reg.crowdDensity || 0.5) * 100)}%</div>
           <div><b>🚧 Entry Rule:</b> ${reg.access.requirement}</div>
           <div><b>⚡ NEPA:</b> ${reg.power.band} (${reg.power.hoursPerDay} · ${reg.power.disco})</div>
           <div><b>💧 Water:</b> ${reg.water.summary}</div>
-          <div><b>🛣️ Roads:</b> ${reg.roads.maintained}</div>
           <div><b>🏠 Rent:</b> ${reg.housing.rentDisplay} · Buy: ${reg.housing.buyDisplay}</div>
-          <div><b>🗣️ NPCs:</b> ${reg.npcs.behavior}</div>
         </div>
       `;
       grid.appendChild(box);

@@ -66,26 +66,46 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
   uniform vec3 uSunDirection;
   uniform float uTwilight;
   uniform float uSunVisibility;
+  uniform float uNightness;
+  uniform float uHasSkyTex;
+  uniform sampler2D uDaySky;
+  uniform sampler2D uSunsetSky;
+  uniform sampler2D uNightSky;
 
   varying vec3 vDirection;
+
+  vec2 dirToEquirect(vec3 d) {
+    float u = atan(d.z, d.x) / (2.0 * 3.14159265) + 0.5;
+    float v = asin(clamp(d.y, -1.0, 1.0)) / 3.14159265 + 0.5;
+    return vec2(u, v);
+  }
 
   void main() {
     vec3 dir = normalize(vDirection);
 
-    // Vertical gradient: a hazy band at the horizon (as it looks over Lagos
-    // lagoon) fading into the zenith colour about 25 degrees up, so the warm
-    // sunrise/sunset wash stays close to the horizon and the blue survives
-    // overhead.
+    // Fallback procedural sky gradient
     float blend = smoothstep(-0.05, 0.45, dir.y);
     vec3 sky = mix(uHorizonColor, uTopColor, blend);
-
-    // Warm band hugging the horizon around the sun at dawn/dusk.
     float sunDot = max(dot(dir, uSunDirection), 0.0);
     float horizonBand = 1.0 - smoothstep(0.0, 0.4, abs(dir.y));
     float glow = pow(sunDot, 3.0) * horizonBand * uTwilight;
     sky = mix(sky, uSunsetColor, clamp(glow * 0.85, 0.0, 0.85));
 
-    // Sun halo + disc.
+    // Real Poly Haven 360-degree Photographic Lagos Skies (Day / Sunset / Night!)
+    if (uHasSkyTex > 0.5) {
+      vec2 uv = dirToEquirect(dir);
+      vec3 dayCol    = texture2D(uDaySky, uv).rgb;
+      vec3 sunsetCol = texture2D(uSunsetSky, uv).rgb;
+      vec3 nightCol  = texture2D(uNightSky, uv).rgb;
+      vec3 photoSky  = mix(dayCol, sunsetCol, clamp(uTwilight * 1.15, 0.0, 1.0));
+      photoSky       = mix(photoSky, nightCol, clamp(uNightness, 0.0, 1.0));
+      // Blend softly into atmospheric horizon fog right at the skyline
+      float horizonHaze = 1.0 - smoothstep(-0.02, 0.14, dir.y);
+      photoSky = mix(photoSky, uHorizonColor, horizonHaze * 0.45);
+      sky = mix(sky, photoSky, 0.92);
+    }
+
+    // Crisp Lagos sun halo + disc.
     sky += uSunColor * pow(sunDot, 90.0) * 0.25 * uSunVisibility;
     sky += uSunColor * smoothstep(0.99935, 0.99975, sunDot) * 2.6 * uSunVisibility;
 
@@ -132,15 +152,13 @@ export class Renderer {
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 95 : 120, this.isMobile ? 390 : 580);
 
-    // PBR image-based lighting (IBL) on desktop; on mobile GPUs skip expensive
-    // HDR PMREM cube-map sampling per fragment and rely on crisp hemisphere +
-    // directional PBR lighting (cuts mobile fragment shader cost in half!).
-    if (!this.isMobile) {
-      this._pmrem = new THREE.PMREMGenerator(this.webgl);
-      this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
-      this.scene.environment = this._envRT.texture;
-      this.scene.environmentIntensity = 0.55;
-    }
+    // Real Poly Haven 360° Sky IBL Environment (gives glass skyscrapers, luxury
+    // marble villas, cars & metal shutters crisp sky/cloud reflections!)
+    this._pmrem = new THREE.PMREMGenerator(this.webgl);
+    this._pmrem.compileEquirectangularShader();
+    this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
+    this.scene.environment = this._envRT.texture;
+    this.scene.environmentIntensity = this.isMobile ? 0.55 : 0.82;
 
     /* --------------------------------- Camera -------------------------------- */
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 4000);
@@ -148,6 +166,9 @@ export class Renderer {
     this.camera.lookAt(0, 1.5, 0);
 
     /* ---------------------------------- Sky ---------------------------------- */
+    const blankTex = new THREE.DataTexture(new Uint8Array([135, 206, 235, 255]), 1, 1);
+    blankTex.needsUpdate = true;
+
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color(COLORS.nightSkyTop) },
       uHorizonColor: { value: new THREE.Color(COLORS.nightSkyHorizon) },
@@ -156,7 +177,15 @@ export class Renderer {
       uSunDirection: { value: new THREE.Vector3(0, 1, 0) },
       uTwilight: { value: 0 },
       uSunVisibility: { value: 0 },
+      uNightness: { value: 0 },
+      uHasSkyTex: { value: 0 },
+      uDaySky: { value: blankTex },
+      uSunsetSky: { value: blankTex },
+      uNightSky: { value: blankTex },
     };
+
+    // Asynchronously load the 3 lightweight Poly Haven 360° Lagos sky panoramas
+    this._loadPolyHavenSkies();
 
     const skyGeometry = new THREE.SphereGeometry(1800, 32, 20);
     const skyMaterial = new THREE.ShaderMaterial({
@@ -225,6 +254,34 @@ export class Renderer {
   /* ------------------------------------------------------------------------ */
   /* Construction helpers                                                      */
   /* ------------------------------------------------------------------------ */
+
+  _loadPolyHavenSkies() {
+    const loader = new THREE.TextureLoader();
+    let loaded = 0;
+    const onTex = (uniformKey, url, applyEnv = false) => {
+      loader.load(url, (tex) => {
+        tex.colorSpace = THREE.SRGBColorSpace;
+        tex.mapping = THREE.EquirectangularReflectionMapping;
+        tex.wrapS = THREE.RepeatWrapping;
+        tex.wrapT = THREE.ClampToEdgeWrapping;
+        this.skyUniforms[uniformKey].value = tex;
+        loaded++;
+        if (applyEnv && this._pmrem) {
+          const prevRT = this._envRT;
+          this._envRT = this._pmrem.fromEquirectangular(tex);
+          this.scene.environment = this._envRT.texture;
+          this.scene.environmentIntensity = this.isMobile ? 0.65 : 0.95;
+          prevRT?.dispose();
+        }
+        if (loaded >= 3) {
+          this.skyUniforms.uHasSkyTex.value = 1;
+        }
+      });
+    };
+    onTex('uDaySky',    '/assets/sky/lagos_day.jpg',    true);
+    onTex('uSunsetSky', '/assets/sky/lagos_sunset.jpg', false);
+    onTex('uNightSky',  '/assets/sky/lagos_night.jpg',  false);
+  }
 
   /**
    * Cheap canvas-painted soil texture: laterite base colour + grain + a faint
@@ -463,6 +520,9 @@ export class Renderer {
     // Stars only come out once the sun is properly below the horizon.
     this.stars.material.opacity = THREE.MathUtils.clamp((-env.elevation - 0.02) * 3.2, 0, 1);
     this.stars.visible = this.stars.material.opacity > 0.01;
+
+    this.skyUniforms.uNightness.value = env.nightness;
+    this.scene.environmentIntensity = (this.isMobile ? 0.65 : 0.95) * (0.28 + 0.72 * (1 - env.nightness));
 
     /* ------------------------------- Sky follows ------------------------------ */
     this.sky.position.copy(focus);

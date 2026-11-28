@@ -376,7 +376,7 @@ export default class AmbientDetails {
         const cz = offZ + r * step;
         const reg = getRegionForCell(r, c, gridRows, gridCols);
 
-        if (reg.id === 'rural') {
+        if (reg.tierId === 'rural') {
           for (let i = 0; i < 3; i++) {
             palmTransforms.push({
               x: cx + (rand() - 0.5) * 44, y: 0, z: cz + (rand() - 0.5) * 44,
@@ -389,7 +389,7 @@ export default class AmbientDetails {
               rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.55,
             });
           }
-        } else if (reg.id === 'celebrities') {
+        } else if (reg.tierId === 'celebrities') {
           // Sculpted Royal Palm boulevards lining Banana Island estates
           for (const ox of [-18, -6, 6, 18]) {
             palmTransforms.push({
@@ -398,14 +398,14 @@ export default class AmbientDetails {
             });
           }
           shadeTransforms.push({ x: cx + 15, y: 0.05, z: cz + 14, rotY: rand() * 6, scale: 0.92 });
-        } else if (reg.id === 'first_class') {
+        } else if (reg.tierId === 'first_class') {
           for (const ox of [-16, 16]) {
             palmTransforms.push({
               x: cx + ox, y: 0.09, z: cz + halfB - 1.5,
               rotY: rand() * Math.PI * 2, scale: 0.92 + rand() * 0.18,
             });
           }
-        } else if (reg.id === 'ghetto' && rand() < 0.35) {
+        } else if (reg.tierId === 'ghetto' && rand() < 0.35) {
           palmTransforms.push({
             x: cx + halfB - 2.2, y: 0.09, z: cz - halfB + 2.2,
             rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.2,
@@ -446,16 +446,16 @@ export default class AmbientDetails {
         const vz = cz + halfB + 3.0;
         const rotY = rand() < 0.5 ? Math.PI / 2 : -Math.PI / 2;
 
-        if (reg.id === 'rural') {
+        if (reg.tierId === 'rural') {
           if (rand() < 0.72) this._makeOkada(vx, vz, rotY, rand);
           else this._spawnGLBVehicle('van', 'danfo', vx, vz, rotY, { type: 'danfo', label: 'Rural Danfo', scale: 1.65 });
-        } else if (reg.id === 'ghetto') {
+        } else if (reg.tierId === 'ghetto') {
           const p = rand();
           if (p < 0.34)      this._spawnGLBVehicle('van', 'danfo', vx, vz, rotY, { type: 'danfo', label: 'Danfo Bus', scale: 1.66 });
           else if (p < 0.62) this._makeKekeNapep(vx, vz, rotY);
           else if (p < 0.82) this._makeOkada(vx, vz, rotY, rand);
           else               this._spawnGLBVehicle('taxi', 'lagos_taxi', vx, vz, rotY, { type: 'taxi', label: 'Lagos Taxi', scale: 1.56 });
-        } else if (reg.id === 'first_class') {
+        } else if (reg.tierId === 'first_class') {
           const p = rand();
           if (p < 0.45)      this._spawnGLBVehicle('suv-luxury', 'lekki_suv', vx, vz, rotY, { type: 'suv', label: 'Lekki SUV', scale: 1.62 });
           else if (p < 0.78) this._spawnGLBVehicle('sedan', 'lagos_sedan', vx, vz, rotY, { type: 'sedan', label: 'VI Sedan', scale: 1.56 });

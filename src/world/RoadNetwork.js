@@ -161,10 +161,11 @@ export default class RoadNetwork {
     const yellowLineMat = new THREE.MeshStandardMaterial({ color: '#E8B923', roughness: 0.82 });
     const whitePaintMat = new THREE.MeshStandardMaterial({ color: '#EAEAEA', roughness: 0.84 });
 
-    const roadMatForRegion = (regId) => {
-      if (regId === 'rural') return lateriteRoadMat;
-      if (regId === 'ghetto') return ghettoAsphaltMat;
-      if (regId === 'first_class') return firstClassAsphaltMat;
+    const roadMatForRegion = (reg) => {
+      const t = reg?.tierId || reg;
+      if (t === 'rural') return lateriteRoadMat;
+      if (t === 'ghetto') return ghettoAsphaltMat;
+      if (t === 'first_class') return firstClassAsphaltMat;
       return luxuryAsphaltMat;
     };
 
@@ -203,8 +204,8 @@ export default class RoadNetwork {
       for (let c = 0; c < gridCols; c++) {
         const cx = offX + c * step;
         const reg = getRegionForCell(rowIdx, c, gridRows, gridCols);
-        const seg = new THREE.Mesh(segHGeo, roadMatForRegion(reg.id));
-        seg.position.set(cx, 0.015, z);
+        const seg = new THREE.Mesh(segHGeo, roadMatForRegion(reg));
+        seg.position.set(cx, 0.016, z);
         seg.receiveShadow = true;
         this._group.add(seg);
 
@@ -240,8 +241,8 @@ export default class RoadNetwork {
       for (let r = 0; r < gridRows; r++) {
         const cz = offZ + r * step;
         const reg = getRegionForCell(r, colIdx, gridRows, gridCols);
-        const seg = new THREE.Mesh(segVGeo, roadMatForRegion(reg.id));
-        seg.position.set(x, 0.017, cz);
+        const seg = new THREE.Mesh(segVGeo, roadMatForRegion(reg));
+        seg.position.set(x, 0.019, cz);
         seg.receiveShadow = true;
         this._group.add(seg);
 
@@ -276,7 +277,7 @@ export default class RoadNetwork {
           gridRows, gridCols
         );
         const onSpine = Math.abs(x) < 1 || Math.abs(z) < 1;
-        const padMat = onSpine ? firstClassAsphaltMat : roadMatForRegion(reg.id);
+        const padMat = onSpine ? firstClassAsphaltMat : roadMatForRegion(reg);
         const pad = new THREE.Mesh(interGeo, padMat);
         pad.position.set(x, 0.024, z);
         pad.receiveShadow = true;
@@ -329,14 +330,14 @@ export default class RoadNetwork {
         const reg = getRegionForCell(r, c, gridRows, gridCols);
 
         // Rural Epe has natural dusty laterite verges (no urban concrete sidewalks!)
-        if (reg.id === 'rural') continue;
+        if (reg.tierId === 'rural') continue;
 
-        const walkMat = reg.id === 'ghetto'
+        const walkMat = reg.tierId === 'ghetto'
           ? ghettoPaverMat
-          : reg.id === 'first_class'
+          : reg.tierId === 'first_class'
             ? firstClassPaverMat
             : luxuryStoneWalkMat;
-        const kMat = reg.id === 'celebrities' ? luxuryKerbMat : kerbMat;
+        const kMat = reg.tierId === 'celebrities' ? luxuryKerbMat : kerbMat;
         const edge = blockSize / 2;
 
         // North & South sidewalks

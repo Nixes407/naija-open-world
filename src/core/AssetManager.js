@@ -531,12 +531,15 @@ class AssetManager {
 
   /**
    * Load the Quaternius CC0 rigged humanoid + animation clips.
-   * Returns a fresh clone via SkeletonUtils so player and NPCs each own
-   * independent skeletons and AnimationMixers.
+   * Supports both 'male' (character.glb) and 'female' (character_female.glb) —
+   * exact 65-bone match across all 23 animations!
    */
-  async loadRiggedHuman() {
+  async loadRiggedHuman(gender = 'male') {
+    const modelPath = gender === 'female'
+      ? '/assets/models/character/character_female.glb'
+      : '/assets/models/character/character.glb';
     const [charGltf, animGltf] = await Promise.all([
-      this._loadGLTF('/assets/models/character/character.glb'),
+      this._loadGLTF(modelPath),
       this._loadGLTF('/assets/models/character/animations.glb'),
     ]);
     const scene = SkeletonUtils.clone(charGltf.scene);
@@ -882,6 +885,13 @@ class AssetManager {
     } = opts;
 
     try {
+      // Stagger async GLB decodes & GPU uploads on mobile/desktop (1 prop every ~35ms)
+      // so initial loading NEVER causes main-thread frame freezes!
+      const prevTask = this._propLoadChain || Promise.resolve();
+      const myTurn = prevTask.then(() => new Promise((r) => setTimeout(r, 28)));
+      this._propLoadChain = myTurn.catch(() => {});
+      await myTurn;
+
       const model = await this.loadProp(modelName, { roughness, metalness, doubleSided });
       model.scale.setScalar(scale);
       model.updateMatrixWorld(true);

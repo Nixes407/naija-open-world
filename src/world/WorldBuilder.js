@@ -96,8 +96,9 @@ export default class WorldBuilder {
       emissiveMap: towerTex.emissiveMap,
       emissive: new THREE.Color('#ffe2aa'),
       emissiveIntensity: 0,
-      roughness: 0.14,
-      metalness: 0.62,
+      roughness: 0.09,
+      metalness: 0.82,
+      envMapIntensity: 1.55,
     });
     assets.registerNepaMaterial(towerMat, { maxIntensity: 1.05, generatorBacked: true });
 
@@ -105,8 +106,9 @@ export default class WorldBuilder {
       color: '#1b354b',
       emissive: '#ffdca0',
       emissiveIntensity: 0,
-      roughness: 0.12,
-      metalness: 0.72,
+      roughness: 0.08,
+      metalness: 0.85,
+      envMapIntensity: 1.6,
     });
     assets.registerNepaMaterial(mansionGlassMat, { maxIntensity: 0.65, generatorBacked: true });
 
@@ -580,60 +582,125 @@ export default class WorldBuilder {
   }
 
   /* ------------------------------------------------------------------------ */
-  /* 3. FIRST CLASS REGION (Lekki Phase 1 / VI) — Afro-Modernist & VI Towers  */
+  /* 3. GTA V-STYLE LIFE-LIKE 3D SKYSCRAPERS, DUPLEXES & LAGOS MARKET PLAZAS  */
   /* ------------------------------------------------------------------------ */
 
   _makeFirstClassGlassTower(x, z, w, d, floors) {
     const M = this._mats;
-    const h = floors * 3.6;
-    const podH = 6.4;
+    const h = floors * 3.75;
+    const podH = 6.8;
     const group = new THREE.Group();
 
-    const podium = new THREE.Mesh(new THREE.BoxGeometry(w + 1.6, podH, d + 1.6), M.marbleMat);
-    podium.position.y = podH / 2;
-    podium.castShadow = true;
-    podium.receiveShadow = true;
-    group.add(podium);
+    // 1. Grand Double-Height Granite/Marble Podium + Colonnade Lobby Arcade!
+    const podW = w + 2.6;
+    const podD = d + 2.6;
+    const podiumCore = new THREE.Mesh(new THREE.BoxGeometry(w + 0.6, podH, d + 0.6), M.mansionGlassMat);
+    podiumCore.position.y = podH / 2;
+    group.add(podiumCore);
 
-    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.55, 0.22, 2.4), M.viCanopyMat);
-    canopy.position.set(0, 3.8, (d + 1.6) / 2 + 1.1);
-    group.add(canopy);
+    const podiumRoof = new THREE.Mesh(new THREE.BoxGeometry(podW, 0.9, podD), M.marbleMat);
+    podiumRoof.position.y = podH - 0.45;
+    podiumRoof.castShadow = true;
+    podiumRoof.receiveShadow = true;
+    group.add(podiumRoof);
 
-    const shaftH = h - podH;
-    const shaft = new THREE.Mesh(new THREE.BoxGeometry(w, shaftH, d), M.towerMat);
-    shaft.position.y = podH + shaftH / 2;
-    shaft.castShadow = true;
-    shaft.receiveShadow = true;
-    group.add(shaft);
-
-    const finGeo = new THREE.BoxGeometry(0.65, h + 1.2, 0.65);
-    for (const [fx, fz] of [[-w / 2, -d / 2], [w / 2, -d / 2], [-w / 2, d / 2], [w / 2, d / 2]]) {
-      const fin = new THREE.Mesh(finGeo, M.charcoalAccentMat);
-      fin.position.set(fx, (h + 1.2) / 2, fz);
-      group.add(fin);
+    // Sculpted structural perimeter lobby columns around all 4 podium corners/sides
+    const colGeo = new THREE.BoxGeometry(0.75, podH - 0.6, 0.75);
+    for (const sx of [-podW / 2 + 0.5, 0, podW / 2 - 0.5]) {
+      for (const sz of [-podD / 2 + 0.5, podD / 2 - 0.5]) {
+        if (sx === 0 && sz > 0) continue; // keep grand main entrance wide open!
+        const col = new THREE.Mesh(colGeo, M.marbleMat);
+        col.position.set(sx, (podH - 0.6) / 2, sz);
+        group.add(col);
+      }
     }
 
-    const crown = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 1.4, d + 0.5), M.charcoalAccentMat);
-    crown.position.y = h + 0.7;
+    // Cantilevered steel-and-glass main entrance canopy + illuminated lobby sign band
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.28, 3.0), M.viCanopyMat);
+    canopy.position.set(0, 4.1, podD / 2 + 1.35);
+    group.add(canopy);
+
+    // 2. Stepped Multi-Tier Reflective Glass Tower Shaft (lower 65% + upper stepped setback 35%)!
+    const lowerH = Math.max(8, (h - podH) * 0.66);
+    const upperH = Math.max(5, (h - podH) - lowerH);
+
+    const lowerShaft = new THREE.Mesh(new THREE.BoxGeometry(w, lowerH, d), M.towerMat);
+    lowerShaft.position.y = podH + lowerH / 2;
+    lowerShaft.castShadow = true;
+    lowerShaft.receiveShadow = true;
+    group.add(lowerShaft);
+
+    const uw = w * 0.80;
+    const ud = d * 0.80;
+    const upperShaft = new THREE.Mesh(new THREE.BoxGeometry(uw, upperH, ud), M.towerMat);
+    upperShaft.position.y = podH + lowerH + upperH / 2;
+    upperShaft.castShadow = true;
+    upperShaft.receiveShadow = true;
+    group.add(upperShaft);
+
+    // Setback sky-terrace ledge + glass safety parapet between lower & upper tiers
+    const terraceLedge = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 0.55, d + 0.7), M.charcoalAccentMat);
+    terraceLedge.position.y = podH + lowerH;
+    group.add(terraceLedge);
+
+    // 3. Real 3D Architectural Vertical Mullion Fins & Horizontal Floor Spandrel Ledges!
+    //    (Eliminates flat "2D box" look by casting crisp 3D shadows across glass facades!)
+    const finGeo = new THREE.BoxGeometry(0.58, lowerH + 0.8, 0.58);
+    const finXs = [-w / 2, -w * 0.18, w * 0.18, w / 2];
+    const finZs = [-d / 2, d / 2];
+    for (const fx of finXs) {
+      for (const fz of finZs) {
+        const fin = new THREE.Mesh(finGeo, M.charcoalAccentMat);
+        fin.position.set(fx, podH + lowerH / 2, fz);
+        group.add(fin);
+      }
+    }
+    const sideFinGeo = new THREE.BoxGeometry(0.52, lowerH + 0.8, 0.52);
+    for (const fx of [-w / 2, w / 2]) {
+      for (const fz of [-d * 0.18, d * 0.18]) {
+        const fin = new THREE.Mesh(sideFinGeo, M.charcoalAccentMat);
+        fin.position.set(fx, podH + lowerH / 2, fz);
+        group.add(fin);
+      }
+    }
+    // Extruded horizontal spandrel bands every 3 floors
+    const spandrelGeo = new THREE.BoxGeometry(w + 0.45, 0.34, d + 0.45);
+    for (let fy = podH + 7.5; fy < podH + lowerH - 1.5; fy += 7.5) {
+      const band = new THREE.Mesh(spandrelGeo, M.marbleMat);
+      band.position.y = fy;
+      group.add(band);
+    }
+
+    // 4. Rooftop Parapet Crown, Mechanical Penthouse, Helipad Pad & Aviation Spire!
+    const crown = new THREE.Mesh(new THREE.BoxGeometry(uw + 0.7, 1.45, ud + 0.7), M.charcoalAccentMat);
+    crown.position.y = h + 0.72;
     group.add(crown);
 
-    if (floors >= 9) {
-      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.22, 8, 7), M.ironMat);
-      spire.position.y = h + 5.5;
+    const mechBox = new THREE.Mesh(new THREE.BoxGeometry(uw * 0.48, 2.4, ud * 0.42), M.concreteTrimMat);
+    mechBox.position.set(-uw * 0.14, h + 2.4, -ud * 0.12);
+    group.add(mechBox);
+
+    if (floors >= 8) {
+      const helipad = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.6, 0.25, 14), M.charcoalAccentMat);
+      helipad.position.set(uw * 0.16, h + 1.55, ud * 0.12);
+      group.add(helipad);
+
+      const spire = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.24, 9.5, 7), M.ironMat);
+      spire.position.set(-uw * 0.14, h + 8.0, -ud * 0.12);
       group.add(spire);
-      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.24, 6, 6), M.beaconMat);
-      beacon.position.y = h + 9.6;
+      const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.28, 6, 6), M.beaconMat);
+      beacon.position.set(-uw * 0.14, h + 12.8, -ud * 0.12);
       group.add(beacon);
     }
 
     group.position.set(x, 0, z);
-    this.buildingData.push({ x, z, w: w + 1.6, d: d + 1.6, h, region: 'first_class', kind: 'tower' });
+    this.buildingData.push({ x, z, w: podW, d: podD, h, region: 'first_class', kind: 'tower' });
     return group;
   }
 
   _makeFirstClassDuplex(x, z, w, d, rand) {
     const M = this._mats;
-    const h = 7.6;
+    const h = 7.8;
     const group = new THREE.Group();
     const wallColor = FIRST_CLASS_WALLS[Math.floor(rand() * FIRST_CLASS_WALLS.length)];
     const roofColor = ZINC_ROOFS_CLEAN[Math.floor(rand() * ZINC_ROOFS_CLEAN.length)];
@@ -641,35 +708,63 @@ export default class WorldBuilder {
       color: wallColor, repeatX: 2, repeatY: 2, roughness: 0.74, normalScale: 0.35, cacheKey: `fc_wall_${wallColor}`,
     });
 
+    // Ground floor main mass + contrasting granite base plinth
+    const plinth = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.55, d + 0.5), M.charcoalAccentMat);
+    plinth.position.y = 0.28;
+    group.add(plinth);
+
     const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
     body.position.y = h / 2;
     body.castShadow = true;
     body.receiveShadow = true;
     group.add(body);
 
-    // Contemporary Lekki cantilevered upper box + warm wood-slat architectural panel!
-    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 3.4, 1.5), M.charcoalAccentMat);
-    upperBox.position.set(-w * 0.14, 5.5, d / 2 + 0.65);
+    // Mid-floor 3D projecting concrete cornice slab wrapping ALL 4 walls!
+    const midSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.7, 0.34, d + 0.7), M.marbleMat);
+    midSlab.position.y = 3.85;
+    group.add(midSlab);
+
+    // Contemporary Lekki cantilevered upper box + warm wood-slat architectural louver panel!
+    const upperBox = new THREE.Mesh(new THREE.BoxGeometry(w * 0.60, 3.55, 1.85), M.charcoalAccentMat);
+    upperBox.position.set(-w * 0.16, 5.65, d / 2 + 0.8);
+    upperBox.castShadow = true;
     group.add(upperBox);
 
-    const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.30, 3.2, 0.18), M.woodSlatMat);
-    slatPanel.position.set(w * 0.30, 5.5, d / 2 + 0.08);
+    const upperWin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.44, 2.0, 0.16), M.mansionGlassMat);
+    upperWin.position.set(-w * 0.16, 5.65, d / 2 + 1.72);
+    group.add(upperWin);
+
+    const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.30, 3.4, 0.22), M.woodSlatMat);
+    slatPanel.position.set(w * 0.31, 5.65, d / 2 + 0.1);
     group.add(slatPanel);
 
-    // Veined marble entry portico column
-    const pier = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.8, 0.65), M.marbleMat);
-    pier.position.set(-w * 0.38, 1.9, d / 2 + 1.1);
-    group.add(pier);
+    // Sculpted twin veined marble portico piers + overhang roof + 3D cantilevered balcony slab!
+    for (const px of [-w * 0.38, -w * 0.04]) {
+      const pier = new THREE.Mesh(new THREE.BoxGeometry(0.62, 3.85, 0.62), M.marbleMat);
+      pier.position.set(px, 1.92, d / 2 + 1.35);
+      group.add(pier);
+    }
 
-    const glassRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.36, 1.0, 0.08), M.glassRailMat);
-    glassRail.position.set(w * 0.3, 4.35, d / 2 + 1.0);
+    const balSlab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.40, 0.24, 1.55), M.marbleMat);
+    balSlab.position.set(w * 0.28, 3.92, d / 2 + 0.72);
+    group.add(balSlab);
+
+    const glassRail = new THREE.Mesh(new THREE.BoxGeometry(w * 0.38, 1.05, 0.09), M.glassRailMat);
+    glassRail.position.set(w * 0.28, 4.55, d / 2 + 1.44);
     group.add(glassRail);
 
-    for (const wx of [-w * 0.25, w * 0.25]) {
-      for (const wy of [1.8, 5.4]) {
-        const win = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.6, 0.1), M.winMatPowered);
-        win.position.set(wx, wy, d / 2 + 0.06);
-        group.add(win);
+    // Real 3D framed windows with projecting concrete hoods on Front, Back & Sides!
+    for (const zSign of [-1, 1]) {
+      for (const wx of [-w * 0.25, w * 0.26]) {
+        for (const wy of [1.9, 5.55]) {
+          if (zSign === 1 && wy > 4 && wx < 0) continue; // covered by cantilevered box
+          const frame = new THREE.Mesh(new THREE.BoxGeometry(2.35, 1.85, 0.26), M.charcoalAccentMat);
+          frame.position.set(wx, wy, zSign * (d / 2 + 0.08));
+          group.add(frame);
+          const win = new THREE.Mesh(new THREE.BoxGeometry(2.05, 1.55, 0.30), M.winMatPowered);
+          win.position.set(wx, wy, zSign * (d / 2 + 0.10));
+          group.add(win);
+        }
       }
     }
 
@@ -697,6 +792,133 @@ export default class WorldBuilder {
     return group;
   }
 
+  /**
+   * Authentic Multi-Storey Lagos Market Plaza Block (Balogun / Idumota,
+   * Computer Village, Alaba Int'l Market, Mile 12 & Tejuosho Market):
+   * 3–5 storey commercial shop buildings with 3D recessed balcony galleries,
+   * iron balustrades, ground-floor colonnade arcades, metal roll-up shutters,
+   * bold Lagos Market Archway Signage, and colorful umbrella market courtyards!
+   */
+  _makeMarketPlazaBlock(cx, cz, blockSize, reg, rand, signIndex) {
+    const M = this._mats;
+    const g = new THREE.Group();
+
+    const pad = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2), M.courtyardPaverMat);
+    pad.rotation.x = -Math.PI / 2;
+    pad.position.set(cx, 0.015, cz);
+    pad.receiveShadow = true;
+    g.add(pad);
+
+    // 2 Multi-Storey Market Plaza Wings flanking a bustling central open-air umbrella lane!
+    const isIdumota = reg.id === 'lagos_island';
+    const isTech = reg.id === 'ikeja' || reg.id === 'yaba';
+    const floors = isIdumota ? (4 + Math.floor(rand() * 2)) : (isTech ? 3 : (2 + Math.floor(rand() * 2)));
+    const floorH = 3.25;
+    const h = floors * floorH;
+    const wingW = 34;
+    const wingD = 12.5;
+    const wallHex = isTech ? '#dcd7cc' : (isIdumota ? '#d4b88c' : '#c8b18a');
+    const wallMat = assets.createPBRMaterial(isIdumota ? 'weathered_plaster' : 'concrete_wall', {
+      color: wallHex, repeatX: 4, repeatY: floors, roughness: 0.88, normalScale: 0.72,
+      cacheKey: `mkt_wall_${reg.id}_${wallHex}`,
+    });
+
+    for (const zSign of [-1, 1]) {
+      const wz = cz + zSign * 14.2;
+      const wg = new THREE.Group();
+
+      // Core plaza structure
+      const core = new THREE.Mesh(new THREE.BoxGeometry(wingW, h, wingD - 1.8), wallMat);
+      core.position.y = h / 2;
+      core.castShadow = true;
+      core.receiveShadow = true;
+      wg.add(core);
+
+      // 3D Recessed Balcony Galleries + Iron Railings on EVERY upper floor!
+      for (let f = 1; f < floors; f++) {
+        const fy = f * floorH;
+        const slab = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.6, 0.28, wingD + 0.6), M.concreteTrimMat);
+        slab.position.y = fy;
+        wg.add(slab);
+
+        for (const fz of [-wingD / 2 - 0.15, wingD / 2 + 0.15]) {
+          const rail = new THREE.Mesh(new THREE.BoxGeometry(wingW, 0.95, 0.08), M.ironMat);
+          rail.position.set(0, fy + 0.62, fz);
+          wg.add(rail);
+        }
+      }
+
+      // Ground-floor colonnade pillars + Poly Haven Rusty Metal Roll-Up Shop Shutters!
+      const colGeo = new THREE.BoxGeometry(0.42, floorH, 0.42);
+      for (let px = -wingW / 2 + 1.0; px <= wingW / 2 - 1.0; px += 4.5) {
+        for (const fz of [-wingD / 2, wingD / 2]) {
+          const col = new THREE.Mesh(colGeo, M.concreteTrimMat);
+          col.position.set(px, floorH / 2, fz);
+          wg.add(col);
+        }
+      }
+
+      for (let sx = -wingW / 2 + 3.2; sx <= wingW / 2 - 3.2; sx += 5.4) {
+        const shutter = new THREE.Mesh(new THREE.BoxGeometry(3.6, 2.35, 0.14), M.shutterMat);
+        shutter.position.set(sx, 1.25, -zSign * (wingD / 2 - 0.85));
+        wg.add(shutter);
+
+        const shopSign = new THREE.Mesh(new THREE.BoxGeometry(4.0, 0.72, 0.14), assets.getShopSignMaterial(signIndex++));
+        shopSign.position.set(sx, 2.85, -zSign * (wingD / 2 + 0.08));
+        if (zSign > 0) shopSign.rotation.y = Math.PI;
+        wg.add(shopSign);
+      }
+
+      // Roof parapet + corrugated overhang
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(wingW + 0.8, 0.95, wingD + 0.8), M.concreteTrimMat);
+      parapet.position.y = h + 0.45;
+      wg.add(parapet);
+
+      wg.position.set(cx, 0, wz);
+      g.add(wg);
+      this.buildingData.push({ x: cx, z: wz, w: wingW + 0.6, d: wingD + 0.6, h, region: reg.id, kind: 'market_plaza' });
+    }
+
+    // Bustling Central Market Lane: Rows of Colorful Lagos Market Umbrellas!
+    const umbrellaColors = ['#d32f2f', '#1565c0', '#2e7d32', '#f9a825', '#7b1fa2', '#ef6c00'];
+    const poleGeo = new THREE.CylinderGeometry(0.05, 0.06, 2.5, 6);
+    const coneGeo = new THREE.ConeGeometry(1.75, 0.65, 8);
+    for (let ux = -14; ux <= 14; ux += 4.6) {
+      for (const uz of [-3.6, 3.6]) {
+        const uMat = M.awningMats[Math.abs(Math.floor(ux + uz + signIndex)) % M.awningMats.length];
+        const pole = new THREE.Mesh(poleGeo, M.ironMat);
+        pole.position.set(cx + ux, 1.25, cz + uz);
+        g.add(pole);
+        const top = new THREE.Mesh(coneGeo, uMat);
+        top.position.set(cx + ux, 2.65, cz + uz);
+        g.add(top);
+      }
+    }
+
+    // Hero Named Lagos Market Overhead Archway Signboard on the avenue side!
+    const marketName = reg.market?.name || reg.name;
+    const bannerTex = assets.createSignBoardTexture(
+      marketName.toUpperCase(),
+      (reg.market?.specialty || 'LAGOS OPEN MARKET').slice(0, 44).toUpperCase(),
+      reg.badgeColor || '#0D47A1', '#FFD700', '#FFFFFF'
+    );
+    const bannerMat = new THREE.MeshStandardMaterial({
+      map: bannerTex, emissiveMap: bannerTex, emissive: '#ffffff', emissiveIntensity: 0, roughness: 0.4,
+    });
+    assets.registerNepaMaterial(bannerMat, { maxIntensity: 0.85, generatorBacked: true });
+
+    for (const px of [-5.8, 5.8]) {
+      const post = new THREE.Mesh(new THREE.BoxGeometry(0.45, 5.2, 0.45), M.ironMat);
+      post.position.set(cx + px, 2.6, cz + 21.8);
+      g.add(post);
+    }
+    const board = new THREE.Mesh(new THREE.BoxGeometry(12.4, 1.35, 0.24), bannerMat);
+    board.position.set(cx, 4.75, cz + 21.8);
+    g.add(board);
+
+    return g;
+  }
+
   /* ------------------------------------------------------------------------ */
   /* 4. CELEBRITIES REGION (Banana Island / Ikoyi) — Marble Villas & Gates    */
   /* ------------------------------------------------------------------------ */
@@ -705,35 +927,49 @@ export default class WorldBuilder {
     const M = this._mats;
     const g = new THREE.Group();
 
-    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2), M.luxuryLawnMat);
+    const lawn = new THREE.Mesh(new THREE.PlaneGeometry(blockSize - 5.4, blockSize - 5.4), M.luxuryLawnMat);
     lawn.rotation.x = -Math.PI / 2;
-    lawn.position.y = 0.025;
+    lawn.position.y = 0.012;
     lawn.receiveShadow = true;
     g.add(lawn);
 
     const driveway = new THREE.Mesh(new THREE.PlaneGeometry(16, 22), M.luxuryDrivewayMat);
     driveway.rotation.x = -Math.PI / 2;
-    driveway.position.set(0, 0.032, 12);
+    driveway.position.set(0, 0.020, 12);
     g.add(driveway);
 
     const w = 26 + rand() * 5;
     const d = 16 + rand() * 3;
-    const h = 10.6;
+    const h = 11.2;
     const mz = -5.5;
 
-    // Veined Poly Haven White Marble PBR Villa!
-    const mainBody = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), M.marbleMat);
-    mainBody.position.set(0, h / 2, mz);
+    // Multi-Tier Modernist Architectural Marble Villa (Cantilevered Sky Deck + Reflective Curtain Glass!)
+    const mainBody = new THREE.Mesh(new THREE.BoxGeometry(w, h * 0.52, d), M.marbleMat);
+    mainBody.position.set(0, h * 0.26, mz);
     mainBody.castShadow = true;
     mainBody.receiveShadow = true;
     g.add(mainBody);
 
-    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 2.6, 0.65, d + 2.6), M.marbleMat);
-    roofSlab.position.set(0, h + 0.3, mz);
+    const upperWing = new THREE.Mesh(new THREE.BoxGeometry(w * 0.88, h * 0.48, d + 2.4), M.marbleMat);
+    upperWing.position.set(0, h * 0.76, mz + 0.6);
+    upperWing.castShadow = true;
+    upperWing.receiveShadow = true;
+    g.add(upperWing);
+
+    // Cantilevered mid-level travertine sky-deck + glass balcony balustrade wrapping front!
+    const midDeck = new THREE.Mesh(new THREE.BoxGeometry(w + 2.2, 0.42, d + 3.8), M.marbleMat);
+    midDeck.position.set(0, h * 0.52, mz + 1.1);
+    g.add(midDeck);
+    const skyRail = new THREE.Mesh(new THREE.BoxGeometry(w + 1.8, 1.05, 0.1), M.glassRailMat);
+    skyRail.position.set(0, h * 0.52 + 0.72, mz + d / 2 + 2.9);
+    g.add(skyRail);
+
+    const roofSlab = new THREE.Mesh(new THREE.BoxGeometry(w + 2.8, 0.68, d + 4.0), M.marbleMat);
+    roofSlab.position.set(0, h + 0.3, mz + 0.6);
     g.add(roofSlab);
 
-    const goldCornice = new THREE.Mesh(new THREE.BoxGeometry(w + 2.7, 0.18, d + 2.7), M.goldTrimMat);
-    goldCornice.position.set(0, h + 0.02, mz);
+    const goldCornice = new THREE.Mesh(new THREE.BoxGeometry(w + 2.9, 0.20, d + 4.1), M.goldTrimMat);
+    goldCornice.position.set(0, h + 0.02, mz + 0.6);
     g.add(goldCornice);
 
     const porticoRoof = new THREE.Mesh(new THREE.BoxGeometry(9.5, 0.55, 4.2), M.marbleMat);
@@ -831,13 +1067,15 @@ export default class WorldBuilder {
       this.buildingData.push({ x: cx, z: cz, w: w + 0.2, d: d + 0.2, h: wallH + railH, region: 'celebrities', kind: 'banana_perimeter' });
     };
 
-    // North perimeter (z = 2): leave a 14m doorway ONLY at x = 68 (54..82)
-    addPerimeterSeg(2,  2, 60.5, 2);
-    addPerimeterSeg(75.5, 2, 418, 2);
+    // North perimeter sits cleanly at z = 7.6 — 100% OUTSIDE the z ∈ [-7, +7] main highway!
+    // Leaves a full unobstructed 14.4m road opening ONLY at x = 60.8..75.2 (North Causeway Gate at x=68)!
+    addPerimeterSeg(7.6,  7.6, 60.8, 7.6);
+    addPerimeterSeg(75.2, 7.6, 416,  7.6);
 
-    // West perimeter (x = 2): leave a 14m doorway ONLY at z = 68 (54..82)
-    addPerimeterSeg(2,  2, 2, 60.5);
-    addPerimeterSeg(2, 75.5, 2, 425);
+    // West perimeter sits cleanly at x = 7.6 — 100% OUTSIDE the x ∈ [-7, +7] spine highway!
+    // Leaves a full unobstructed 14.4m road opening ONLY at z = 60.8..75.2 (West Ikoyi Gate at z=68)!
+    addPerimeterSeg(7.6,  7.6, 7.6, 60.8);
+    addPerimeterSeg(7.6, 75.2, 7.6, 422);
 
     // Build the 2 Manned Security Gatehouses + Animated Boom Barriers!
     const gantryTex = assets.createSignBoardTexture(
@@ -880,32 +1118,32 @@ export default class WorldBuilder {
         gg.add(sign);
       }
 
-      // Security Guard Cabin tucked at right side of gate
-      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.6, 2.7, 2.4), M.marbleMat);
-      cabin.position.set(5.4, 1.35, 1.6);
+      // Security Guard Cabin tucked cleanly OUTSIDE the 14m roadway on the right sidewalk shoulder!
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(2.5, 2.7, 2.4), M.marbleMat);
+      cabin.position.set(8.6, 1.35, 1.4);
       gg.add(cabin);
       const cabinWin = new THREE.Mesh(new THREE.BoxGeometry(2.0, 1.0, 2.5), M.mansionGlassMat);
-      cabinWin.position.set(5.4, 1.85, 1.6);
+      cabinWin.position.set(8.6, 1.85, 1.4);
       gg.add(cabinWin);
 
-      // Visual Estate Security Guard standing on duty beside the boom pedestal
+      // Visual Estate Security Guard standing on duty beside the boom pedestal (clear of driving lane!)
       const guardBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.25, 8), guardUniformMat);
-      guardBody.position.set(4.1, 0.95, -0.4);
+      guardBody.position.set(6.75, 0.95, -0.4);
       gg.add(guardBody);
       const guardHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color: '#5c3a21' }));
-      guardHead.position.set(4.1, 1.72, -0.4);
+      guardHead.position.set(6.75, 1.72, -0.4);
       gg.add(guardHead);
 
       // Boom Barrier Pedestal + Dynamic Pivoting Red/White Arm
       const ped = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.55), redMat);
-      ped.position.set(6.0, 0.58, 0);
+      ped.position.set(6.9, 0.58, 0);
       gg.add(ped);
 
       const armPivot = new THREE.Group();
-      armPivot.position.set(6.0, 1.05, 0);
-      for (let i = 0; i < 8; i++) {
-        const seg = new THREE.Mesh(new THREE.BoxGeometry(1.45, 0.12, 0.12), i % 2 === 0 ? redMat : whiteMat);
-        seg.position.set(-0.75 - i * 1.45, 0, 0);
+      armPivot.position.set(6.9, 1.05, 0);
+      for (let i = 0; i < 9; i++) {
+        const seg = new THREE.Mesh(new THREE.BoxGeometry(1.48, 0.12, 0.12), i % 2 === 0 ? redMat : whiteMat);
+        seg.position.set(-0.78 - i * 1.48, 0, 0);
         armPivot.add(seg);
       }
       gg.add(armPivot);
@@ -1101,12 +1339,12 @@ export default class WorldBuilder {
         const reg = getRegionForCell(r, c, gridRows, gridCols);
         this.districts.push({ r, c, cx, cz, region: reg.id, district: reg.name });
 
-        if (reg.id === 'rural') {
+        if (reg.tierId === 'rural') {
           this._group.add(this._buildRuralBlock(cx, cz, rand, r, c));
           continue;
         }
 
-        if (reg.id === 'celebrities') {
+        if (reg.tierId === 'celebrities') {
           this._group.add(this._buildCelebrityMansionBlock(cx, cz, blockSize, rand));
           continue;
         }
@@ -1120,20 +1358,47 @@ export default class WorldBuilder {
           continue;
         }
 
+        // Iconic Named Lagos Mega-Market Plaza Blocks!
+        // Balogun/Idumota (r=7,c=1), Computer Village (r=1,c=4), Tejuosho (r=4,c=4),
+        // Alaba Int'l Market (r=4,c=1), Mile 12 Market (r=3,c=10)
+        const isHeroMarket =
+          (r === 7 && c === 1) ||
+          (r === 1 && c === 4) ||
+          (r === 4 && c === 4) ||
+          (r === 4 && c === 1) ||
+          (r === 3 && c === 10) ||
+          (reg.id === 'lagos_island' && (r + c) % 2 === 0) ||
+          (reg.id === 'mile12' && (r + c) % 3 === 0);
+        if (isHeroMarket) {
+          this._group.add(this._makeMarketPlazaBlock(cx, cz, blockSize, reg, rand, signCounter));
+          signCounter += 8;
+          continue;
+        }
+
         const pad = new THREE.Mesh(
-          new THREE.PlaneGeometry(blockSize - 5.2, blockSize - 5.2),
+          new THREE.PlaneGeometry(blockSize - 5.4, blockSize - 5.4),
           this._mats.courtyardPaverMat
         );
         pad.rotation.x = -Math.PI / 2;
-        pad.position.set(cx, 0.024, cz);
+        pad.position.set(cx, 0.015, cz);
         pad.receiveShadow = true;
         this._group.add(pad);
 
-        if (reg.id === 'first_class') {
-          if (r >= gridRows - 2 || (c <= 2 && (r + c) % 2 === 0)) {
-            const w = 16 + rand() * 5;
-            const d = 16 + rand() * 5;
-            const floors = 7 + Math.floor(rand() * 7);
+        // Victoria Island (GTA-style Stepped Glass Skyscraper District!)
+        if (reg.id === 'vi' || (reg.id === 'lagos_island' && r === 8)) {
+          const w = 17 + rand() * 5;
+          const d = 17 + rand() * 5;
+          const floors = 9 + Math.floor(rand() * 7);
+          this._group.add(this._makeFirstClassGlassTower(cx, cz, w, d, floors));
+          continue;
+        }
+
+        // Lekki Phase 1, Ikeja GRA, Yaba / Surulere — Modern 3D Duplexes & Mid-Rise Plazas!
+        if (reg.tierId === 'first_class') {
+          if ((r + c) % 4 === 0) {
+            const w = 16 + rand() * 4;
+            const d = 16 + rand() * 4;
+            const floors = 6 + Math.floor(rand() * 4);
             this._group.add(this._makeFirstClassGlassTower(cx, cz, w, d, floors));
           } else {
             for (const dx of [-11.5, 11.5]) {

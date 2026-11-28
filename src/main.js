@@ -8,6 +8,7 @@ import WaterSystem from './world/WaterSystem.js';
 import Landmarks  from './world/Landmarks.js';
 import StreetFurniture from './world/StreetFurniture.js';
 import AmbientDetails  from './world/AmbientDetails.js';
+import TrafficAndCrowds from './world/TrafficAndCrowds.js';
 import CollisionSystem from './world/CollisionSystem.js';
 import { Renderer } from './core/Renderer.js';
 import { InputManager } from './core/InputManager.js';
@@ -130,6 +131,12 @@ const ambientDetails = new AmbientDetails(
 );
 ambientDetails.build(CITY_CONFIG);
 
+// ── Live Lagos Traffic Hold-Ups ("Go-Slow") + 98 Market Crowds, Hawkers & LASTMA! ──
+const trafficAndCrowds = new TrafficAndCrowds(
+  renderer.scene
+);
+trafficAndCrowds.build();
+
 // ── Collision system ──
 // Solid colliders for every building, mansion wall, market stall, bus stop,
 // borehole, parked vehicle, landmark, Lagoon seawall, and outer map border.
@@ -198,15 +205,19 @@ window.addEventListener('naija:toggleMap',
 /* -------------------------------------------------------------------------- */
 
 const DISTRICT_SPAWNS = {
-  // Mapped onto wide 14m roads inside the matching Lagos Region!
-  Epe:          LAGOS_REGIONS.rural.spawn,
-  Ikeja:        LAGOS_REGIONS.rural.spawn,
-  Mushin:       LAGOS_REGIONS.ghetto.spawn,
-  Oshodi:       LAGOS_REGIONS.ghetto.spawn,
-  Ajegunle:     LAGOS_REGIONS.ghetto.spawn,
-  VI:           LAGOS_REGIONS.first_class.spawn,
-  Lekki:        LAGOS_REGIONS.first_class.spawn,
-  BananaIsland: LAGOS_REGIONS.celebrities.spawn,
+  // Mapped onto wide 14m roads inside each real Lagos District!
+  Epe:          LAGOS_REGIONS.epe.spawn,
+  Alaba:        LAGOS_REGIONS.alaba.spawn,
+  Ikeja:        LAGOS_REGIONS.ikeja.spawn,
+  Yaba:         LAGOS_REGIONS.yaba.spawn,
+  Mushin:       LAGOS_REGIONS.oshodi.spawn,
+  Oshodi:       LAGOS_REGIONS.oshodi.spawn,
+  Ajegunle:     LAGOS_REGIONS.oshodi.spawn,
+  Mile12:       LAGOS_REGIONS.mile12.spawn,
+  Balogun:      LAGOS_REGIONS.lagos_island.spawn,
+  VI:           LAGOS_REGIONS.vi.spawn,
+  Lekki:        LAGOS_REGIONS.lekki.spawn,
+  BananaIsland: LAGOS_REGIONS.banana_island.spawn,
 };
 
 let hasCreatedCharacter = false;
@@ -380,6 +391,7 @@ function frame(now) {
   const activeRegion = regionHUD.update(false, dt);
   renderer.updateEnvironment(env, player.position);
   streetFurniture.setNightFactor(env.nightFactor ?? 0, activeRegion?.power);
+  trafficAndCrowds.update(dt, player.position);
 
   waterSystem.update();
 

@@ -190,7 +190,13 @@ export const HAIR_STYLES = [
 
   {id:'bald',label:'Bald'},
 
-  {id:'braids',label:'Braids'},
+  {id:'braids',label:'Long Braids'},
+
+  {id:'wig',label:'Bone-Straight Wig'},
+
+  {id:'afro-puffs',label:'Afro Puffs'},
+
+  {id:'gele',label:'Gele Headtie'},
 
 ];
 
@@ -717,6 +723,13 @@ export default class CharacterCreator {
       btn.addEventListener('click', () => {
 
         this._selected.gender = g;
+
+        if (g === 'female') {
+          this._selected.hairStyle = 'braids';
+          this._selected.beard = 'clean';
+        } else if (this._selected.hairStyle === 'wig' || this._selected.hairStyle === 'gele' || this._selected.hairStyle === 'afro-puffs') {
+          this._selected.hairStyle = 'fade';
+        }
 
         gWrap.querySelectorAll('button')
 
@@ -1902,11 +1915,13 @@ export default class CharacterCreator {
 
     const look = origin.autoLook;
 
-    this._selected.hairStyle  = look.hair;
+    const isFemale = this._selected.gender === 'female';
+
+    this._selected.hairStyle  = isFemale ? 'braids' : look.hair;
 
     this._selected.hairColor  = look.hairColor;
 
-    this._selected.beard      = look.beard;
+    this._selected.beard      = isFemale ? 'clean' : look.beard;
 
     this._selected.clothes    = look.clothes;
 
