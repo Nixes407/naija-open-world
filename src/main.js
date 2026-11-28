@@ -22,6 +22,9 @@ import MiniMap from './ui/MiniMap.js';
 import RegionHUD from './ui/RegionHUD.js';
 import TransportSystem from './systems/TransportSystem.js';
 import MissionSystem from './systems/MissionSystem.js';
+import EconomySystem from './systems/EconomySystem.js';
+import HousingSystem from './systems/HousingSystem.js';
+import DrivingAndPoliceSystem from './systems/DrivingAndPoliceSystem.js';
 import {
   hasBananaIslandAccess,
   LAGOS_MAP_CONFIG,
@@ -174,6 +177,7 @@ const transportSystem = new TransportSystem({
   player,
   playerState,
   renderer,
+  trafficAndCrowds,
 });
 const regionHUD = new RegionHUD(player, {
   playerState,
@@ -181,12 +185,34 @@ const regionHUD = new RegionHUD(player, {
   onUnlockBananaIsland: () => collisionSystem.unlockBananaIslandGates(),
 });
 const missionSystem = new MissionSystem(renderer.scene, player, playerState);
+const economySystem = new EconomySystem(renderer.scene, playerState, {
+  onToast: (msg) => missionSystem.showToast(msg),
+});
+const housingSystem = new HousingSystem(renderer.scene, playerState, {
+  onToast: (msg) => missionSystem.showToast(msg),
+  onOpenWardrobe: async () => {
+    const creator = new CharacterCreator();
+    const res = await creator.open();
+    if (res && player) player.applyAppearance(res);
+  },
+});
+const drivingSystem = new DrivingAndPoliceSystem({
+  scene: renderer.scene,
+  player,
+  playerState,
+  renderer,
+  worldBuilder,
+  trafficAndCrowds,
+  transportSystem,
+  onToast: (msg) => missionSystem.showToast(msg),
+});
 
 // Debug handle from the browser console:
 window.Naija = {
   renderer, input, time, player, mobileControls,
   worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, assets,
-  playerState, statsHUD, miniMap, regionHUD, transportSystem, missionSystem,
+  playerState, statsHUD, miniMap, regionHUD, transportSystem,
+  missionSystem, economySystem, housingSystem, drivingSystem,
   regions: LAGOS_REGIONS,
 };
 
@@ -378,11 +404,14 @@ function frame(now) {
   time.update(dt);
   const env = time.environment();
 
-  // 2. Player OR Active Booked Lagos Ride (Uber / Bolt / Danfo / Okada)
+  // 2. Player OR Active Booked Lagos Ride OR Player-Driven Vehicle!
   if (transportSystem.isRiding()) {
     transportSystem.update(dt);
+  } else if (drivingSystem.isDriving()) {
+    drivingSystem.update(dt);
   } else {
     player.update(dt, env);
+    drivingSystem.update(dt);
   }
 
   // 3. Sky, fog, sun, stars, shadows, Banana Island boom barriers & region-aware NEPA lighting
@@ -393,8 +422,13 @@ function frame(now) {
   const activeRegion = regionHUD.update(false, dt);
   renderer.updateEnvironment(env, player.position);
   streetFurniture.setNightFactor(env.nightFactor ?? 0, activeRegion?.power);
-  trafficAndCrowds.update(dt, player.position);
+
+  const activePlayerVehPos =
+    transportSystem.getActiveVehiclePosition() || drivingSystem.getActiveVehiclePosition();
+  trafficAndCrowds.update(dt, player.position, activePlayerVehPos);
   missionSystem.update(dt, player.position);
+  economySystem.update(player.position);
+  housingSystem.update(player.position);
 
   waterSystem.update();
 

@@ -82,24 +82,99 @@ export default class PlayerState {
 
 
       housing:  'none',
-
       rentOwed: 0,
+      ownedHomes: [],
+      ownedVehicles: [],
+      completedHustles: [],
 
+      bankBalanceKobo: 0,
+      creditScore:     620,
+      wantedStars:     0,
 
       inventory: [],
 
-
       tutorialDone: false,
-
       isAlive:      true,
-
     };
 
-
     this._emit('init', this._data);
-
+    this.saveLocal();
     return this;
+  }
 
+  get bankBalance() {
+    return this._data ? (this._data.bankBalanceKobo || 0) / 100 : 0;
+  }
+
+  get creditScore() {
+    return this._data?.creditScore ?? 620;
+  }
+
+  depositBank(naira) {
+    if (!this._data || naira <= 0 || !this.canAfford(naira)) return false;
+    this._data.moneyKobo -= naira * 100;
+    this._data.bankBalanceKobo = (this._data.bankBalanceKobo || 0) + naira * 100;
+    this._data.creditScore = Math.min(850, (this._data.creditScore || 620) + Math.min(15, Math.ceil(naira / 20000)));
+    this._emit('money', this.money);
+    this._emit('bank', this.bankBalance);
+    this.saveLocal();
+    return true;
+  }
+
+  withdrawBank(naira) {
+    if (!this._data || naira <= 0 || (this._data.bankBalanceKobo || 0) < naira * 100) return false;
+    this._data.bankBalanceKobo -= naira * 100;
+    this._data.moneyKobo += naira * 100;
+    this._emit('money', this.money);
+    this._emit('bank', this.bankBalance);
+    this.saveLocal();
+    return true;
+  }
+
+  modCreditScore(delta) {
+    if (!this._data) return;
+    this._data.creditScore = Math.max(300, Math.min(850, (this._data.creditScore || 620) + delta));
+    this._emit('credit', this._data.creditScore);
+    this.saveLocal();
+  }
+
+  saveLocal() {
+    if (!this._data || typeof localStorage === 'undefined') return false;
+    try {
+      localStorage.setItem('naija_open_world_save_v1', JSON.stringify(this._data));
+      return true;
+    } catch { return false; }
+  }
+
+  loadLocal() {
+    if (typeof localStorage === 'undefined') return false;
+    try {
+      const raw = localStorage.getItem('naija_open_world_save_v1');
+      if (!raw) return false;
+      const parsed = JSON.parse(raw);
+      if (!parsed || typeof parsed.moneyKobo !== 'number') return false;
+      this._data = parsed;
+      this._emit('loaded', this._data);
+      return true;
+    } catch { return false; }
+  }
+
+  exportSaveCode() {
+    if (!this._data) return '';
+    try {
+      return btoa(unescape(encodeURIComponent(JSON.stringify(this._data))));
+    } catch { return ''; }
+  }
+
+  importSaveCode(code) {
+    try {
+      const parsed = JSON.parse(decodeURIComponent(escape(atob(code.trim()))));
+      if (!parsed || typeof parsed.moneyKobo !== 'number') return false;
+      this._data = parsed;
+      this.saveLocal();
+      this._emit('loaded', this._data);
+      return true;
+    } catch { return false; }
   }
 
 
@@ -127,47 +202,31 @@ export default class PlayerState {
 
 
   spend(naira) {
-
     if (!this.canAfford(naira)) return false;
-
     this._data.moneyKobo -= naira * 100;
-
     this._emit('money', this.money);
-
+    this.saveLocal();
     return true;
-
   }
-
 
   earn(naira) {
-
+    if (!this._data) return;
     this._data.moneyKobo += naira * 100;
-
     this._emit('money', this.money);
-
+    this.saveLocal();
   }
 
-
   setStat(key, value) {
-
-    if (!(key in this._data)) return;
-
+    if (!this._data || !(key in this._data)) return;
     this._data[key] = clamp(value);
-
     this._emit('stat', {
-
       key, value: this._data[key]
-
     });
-
     if (key === 'health' && this._data[key] <= 0) {
-
       this._data.isAlive = false;
-
       this._emit('death', this._data);
-
     }
-
+    this.saveLocal();
   }
 
 

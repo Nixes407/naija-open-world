@@ -41,17 +41,23 @@ function nearestRoadCoord(v) {
 }
 
 export default class TransportSystem {
-  constructor({ scene, player, playerState, renderer, onRideStateChange }) {
+  constructor({ scene, player, playerState, renderer, trafficAndCrowds, onRideStateChange }) {
     this.scene = scene;
     this.player = player;
     this.playerState = playerState;
     this.renderer = renderer;
+    this.trafficAndCrowds = trafficAndCrowds || null;
     this.onRideStateChange = onRideStateChange || (() => {});
 
     this.activeRide = null;
     this._vehicleGroup = null;
     this._hudEl = null;
     this._buildActiveRideHUD();
+  }
+
+  getActiveVehiclePosition() {
+    if (!this.activeRide || !this._vehicleGroup) return null;
+    return this._vehicleGroup.position;
   }
 
   _buildActiveRideHUD() {
@@ -383,15 +389,64 @@ export default class TransportSystem {
     // Slow down smoothly when approaching a Banana Island security gatehouse or inside a Lagos Go-Slow!
     const curPos = this._vehicleGroup.position;
     let speedMult = 1.0;
+    let nearGate = false;
     for (const gate of BANANA_ISLAND_GATES) {
-      if (Math.hypot(curPos.x - gate.x, curPos.z - gate.z) < 15) {
+      if (Math.hypot(curPos.x - gate.x, curPos.z - gate.z) < 16) {
         speedMult = Math.min(speedMult, 0.42);
+        nearGate = true;
       }
     }
     const curReg = getRegionAt(curPos.x, curPos.z);
     if (r.mode.id !== 'okada' && curReg.trafficJamLevel >= 0.85) {
       speedMult = Math.min(speedMult, 0.62); // Realistic Oshodi / Balogun Go-Slow slowdown (Okada weaves past!)
     }
+
+    // REAL-TIME VEHICLE COLLISION AVOIDANCE & SMOOTH LANE OVERTAKING (ZERO clipping through cars!)
+    const segA = r.waypoints[r.segIndex];
+    const segB = r.waypoints[Math.min(r.segIndex + 1, r.waypoints.length - 1)];
+    const segDx = segB.x - segA.x;
+    const segDz = segB.z - segA.z;
+    const segD = Math.max(0.01, Math.hypot(segDx, segDz));
+    const fwdX = segDx / segD;
+    const fwdZ = segDz / segD;
+    const rightX = -fwdZ;
+    const rightZ = fwdX;
+
+    if (r.laneOffset === undefined) r.laneOffset = 0;
+    let desiredOffset = 0;
+    const isOkada = r.mode.vehicleType === 'okada';
+    const clearWidth = isOkada ? 1.85 : 2.95;
+
+    if (this.trafficAndCrowds?.getVehicleObstacles) {
+      const obstacles = this.trafficAndCrowds.getVehicleObstacles();
+      for (const obs of obstacles) {
+        const dx = obs.x - curPos.x;
+        const dz = obs.z - curPos.z;
+        const fwdDist = dx * fwdX + dz * fwdZ;
+        const latDist = dx * rightX + dz * rightZ;
+
+        // Ignore cars behind us or far away
+        if (fwdDist < -1.5 || fwdDist > 15.0) continue;
+
+        if (Math.abs(latDist) < clearWidth) {
+          // Vehicle ahead in our lane!
+          if (!nearGate) {
+            // Smoothly steer into the clear passing lane on the 14m wide avenue!
+            const passSide = latDist >= 0 ? -1 : 1;
+            desiredOffset = passSide * (isOkada ? 2.2 : 3.2);
+          }
+          if (fwdDist < (isOkada ? 4.4 : 6.4) && Math.abs(latDist) < (isOkada ? 1.45 : 2.35)) {
+            // HARD BRAKE: Never pass through a vehicle directly on our bumper!
+            speedMult = 0;
+          } else if (fwdDist < 11.5) {
+            speedMult = Math.min(speedMult, 0.45);
+          }
+        }
+      }
+    }
+    // Keep strictly inside the 14m roadway (-3.6m .. +3.6m from centerline)
+    const clampedDesired = nearGate ? 0 : Math.max(-3.5, Math.min(3.5, desiredOffset));
+    r.laneOffset += (clampedDesired - r.laneOffset) * Math.min(1, safeDt * 4.5);
 
     let move = r.mode.speed * speedMult * safeDt;
 
@@ -428,8 +483,8 @@ export default class TransportSystem {
     const b = r.waypoints[r.segIndex + 1];
     const segLen = Math.max(0.01, a.distanceTo(b));
     const t = Math.min(1, r.segProgress / segLen);
-    const curX = a.x + (b.x - a.x) * t;
-    const curZ = a.z + (b.z - a.z) * t;
+    const curX = a.x + (b.x - a.x) * t + rightX * r.laneOffset;
+    const curZ = a.z + (b.z - a.z) * t + rightZ * r.laneOffset;
     const yaw = Math.atan2(b.x - a.x, b.z - a.z);
 
     this._vehicleGroup.position.set(curX, 0.04, curZ);

@@ -404,8 +404,20 @@ export default class TrafficAndCrowds {
     }
   }
 
+  /** Live world positions of all moving traffic vehicles for ride/driving collision avoidance! */
+  getVehicleObstacles() {
+    return this._vehicles.map((c) => ({
+      x: c.lane.axis === 'x' ? c.s : c.lane.fixedCoord,
+      z: c.lane.axis === 'z' ? c.s : c.lane.fixedCoord,
+      radius: c.type === 'okada' ? 1.15 : (c.length * 0.45),
+      length: c.length,
+      speed: c.speed,
+      type: c.type,
+    }));
+  }
+
   /** Called every frame in main.js — updates Go-Slow traffic, real rigged NPCs & chatter! */
-  update(dt, playerPos = { x: 0, z: 0 }) {
+  update(dt, playerPos = { x: 0, z: 0 }, extraVehiclePos = null) {
     const safeDt = Math.min(dt, 0.05);
     this._elapsed += safeDt;
 
@@ -444,12 +456,22 @@ export default class TrafficAndCrowds {
           }
         }
 
-        // Yield politely if player is directly in front
+        // Yield politely if player OR player's Uber/Bolt/Danfo/car is directly ahead!
         const cx = lane.axis === 'x' ? car.s : lane.fixedCoord;
         const cz = lane.axis === 'z' ? car.s : lane.fixedCoord;
         if ((playerPos.x - cx) ** 2 + (playerPos.z - cz) ** 2 < 7.5 * 7.5) {
           targetSpeed = 0;
           braking = true;
+        }
+        if (extraVehiclePos) {
+          const ex = extraVehiclePos.x - cx;
+          const ez = extraVehiclePos.z - cz;
+          const fwd = lane.axis === 'x' ? ex * lane.dir : ez * lane.dir;
+          const lat = Math.abs(lane.axis === 'x' ? ez : ex);
+          if (fwd > -1.0 && fwd < 11.5 && lat < 2.8) {
+            targetSpeed = 0;
+            braking = true;
+          }
         }
 
         const accel = targetSpeed < car.speed ? 12.0 : 4.2;

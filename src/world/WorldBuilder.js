@@ -66,6 +66,8 @@ export default class WorldBuilder {
     this.estateGateBlockers = [];
     /** Animated red/white boom barrier pivots (rotated open when player clears security) */
     this.estateGateArms = [];
+    /** AnimationMixers for real rigged 3D Banana Island Estate Security Guards */
+    this._guardMixers = [];
 
     this.districts = [];
     this._cityConfig = null;
@@ -308,6 +310,80 @@ export default class WorldBuilder {
     parent.add(lg);
   }
 
+  /**
+   * Real 3D Building Entrance Door with surround frame, threshold step,
+   * recessed door leaf/double doors, gleaming handle & overhead transom!
+   * styles: 'wood' | 'steel' | 'glass_double' | 'luxury_double'
+   */
+  _addBuildingDoor(parent, x, y, z, rotY = 0, style = 'wood') {
+    const M = this._mats;
+    const dg = new THREE.Group();
+    const isDouble = style === 'glass_double' || style === 'luxury_double';
+    const dw = isDouble ? 2.6 : 1.2;
+    const dh = isDouble ? 2.75 : 2.25;
+
+    // Concrete entry threshold step
+    const step = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.45, 0.16, 0.55), M.concreteTrimMat);
+    step.position.set(0, 0.08, 0.2);
+    dg.add(step);
+
+    // Outer 3D door frame jambs + header
+    const frameMat = style === 'luxury_double' ? M.goldTrimMat : M.charcoalAccentMat;
+    const header = new THREE.Mesh(new THREE.BoxGeometry(dw + 0.24, 0.18, 0.24), frameMat);
+    header.position.set(0, dh + 0.09, 0.06);
+    dg.add(header);
+    for (const sx of [-1, 1]) {
+      const jamb = new THREE.Mesh(new THREE.BoxGeometry(0.14, dh, 0.22), frameMat);
+      jamb.position.set(sx * (dw / 2 + 0.05), dh / 2, 0.05);
+      dg.add(jamb);
+    }
+
+    // Recessed door leaf / leaves
+    const leafMat =
+      style === 'glass_double'  ? M.mansionGlassMat :
+      style === 'luxury_double' ? M.woodSlatMat :
+      style === 'steel'         ? M.ironMat : M.woodMat;
+
+    if (isDouble) {
+      const leafW = dw / 2 - 0.04;
+      for (const sx of [-1, 1]) {
+        const leaf = new THREE.Mesh(new THREE.BoxGeometry(leafW, dh - 0.08, 0.10), leafMat);
+        leaf.position.set(sx * (leafW / 2 + 0.02), dh / 2, 0.04);
+        dg.add(leaf);
+
+        // Tall architectural vertical pull-bar handle
+        const handle = new THREE.Mesh(new THREE.BoxGeometry(0.05, 0.58, 0.12), M.goldTrimMat);
+        handle.position.set(sx * 0.14, 1.22, 0.12);
+        dg.add(handle);
+      }
+      // Center seam bar
+      const seam = new THREE.Mesh(new THREE.BoxGeometry(0.05, dh - 0.06, 0.12), frameMat);
+      seam.position.set(0, dh / 2, 0.06);
+      dg.add(seam);
+    } else {
+      const leaf = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.06, dh - 0.08, 0.10), leafMat);
+      leaf.position.set(0, dh / 2, 0.04);
+      dg.add(leaf);
+
+      // Decorative recessed panel trim & brass knob handle
+      const trim = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.34, dh * 0.38, 0.12), frameMat);
+      trim.position.set(0, dh * 0.66, 0.045);
+      dg.add(trim);
+      const knob = new THREE.Mesh(new THREE.BoxGeometry(0.06, 0.18, 0.12), M.goldTrimMat);
+      knob.position.set(dw * 0.34, 1.08, 0.11);
+      dg.add(knob);
+    }
+
+    // Small glazed transom fanlight above door!
+    const transom = new THREE.Mesh(new THREE.BoxGeometry(dw - 0.1, 0.34, 0.12), M.winMatPowered);
+    transom.position.set(0, dh + 0.34, 0.04);
+    dg.add(transom);
+
+    dg.position.set(x, y, z);
+    dg.rotation.y = rotY;
+    parent.add(dg);
+  }
+
   getDistrictAt(x, z) {
     return getRegionAt(x, z).name;
   }
@@ -498,11 +574,11 @@ export default class WorldBuilder {
         house.add(post);
       }
 
-      const door = new THREE.Mesh(new THREE.BoxGeometry(1.1, 2.1, 0.1), M.woodMat);
-      door.position.set(0, 1.35, d / 2 + 0.04);
-      house.add(door);
+      // Framed 3D front & rear timber compound doors!
+      this._addBuildingDoor(house, 0, 0.2, d / 2 + 0.04, 0, 'wood');
+      this._addBuildingDoor(house, 0, 0.2, -d / 2 - 0.04, Math.PI, 'wood');
       // Glowing veranda light bulb above front door!
-      this._addWallLightBulb(house, 0, 2.72, d / 2 + 0.04, 0, false, false);
+      this._addWallLightBulb(house, 0, 2.95, d / 2 + 0.04, 0, false, false);
       // Crisp 3D framed windows on Front, Back & Side walls!
       for (const wx of [-w * 0.3, w * 0.3]) {
         this._addFramedWindow(house, wx, 1.85, d / 2 + 0.04, 0, 1.25, 1.15, false);
@@ -557,7 +633,7 @@ export default class WorldBuilder {
     wall.receiveShadow = true;
     group.add(wall);
 
-    // Authentic Face-Me-I-Face-You CENTRAL CORRIDOR ENTRYWAY (dark central hallway!)
+    // Authentic Face-Me-I-Face-You CENTRAL CORRIDOR ENTRYWAY + Real Steel Security Gate Door + Side Compound Door!
     const corridorW = 2.05;
     const corridorH = 2.45;
     for (const zSign of [-1, 1]) {
@@ -565,12 +641,16 @@ export default class WorldBuilder {
       opening.position.set(0, corridorH / 2 + 0.05, zSign * (d / 2 + 0.02));
       group.add(opening);
 
+      // Visible iron/wooden compound entrance door set slightly ajar inside corridor frame!
+      this._addBuildingDoor(group, 0, 0.04, zSign * (d / 2 + 0.05), zSign > 0 ? 0 : Math.PI, 'steel');
+
       // Painted lintel + glowing security light bulb above corridor entrance!
       const lintel = new THREE.Mesh(new THREE.BoxGeometry(corridorW + 0.5, 0.24, 0.3), M.concreteTrimMat);
       lintel.position.set(0, corridorH + 0.16, zSign * (d / 2 + 0.06));
       group.add(lintel);
-      this._addWallLightBulb(group, 0, corridorH + 0.48, zSign * (d / 2 + 0.05), zSign > 0 ? 0 : Math.PI, false, false);
+      this._addWallLightBulb(group, 0, corridorH + 0.72, zSign * (d / 2 + 0.05), zSign > 0 ? 0 : Math.PI, false, false);
     }
+    this._addBuildingDoor(group, w / 2 + 0.05, 0.04, 0, Math.PI / 2, 'wood');
 
     // Exposed external PVC waste/rain drainpipe running vertically down front corner
     const pipe = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.065, h, 6), M.ironMat);
@@ -718,10 +798,12 @@ export default class WorldBuilder {
       }
     }
 
-    // Cantilevered steel-and-glass main entrance canopy + glowing ceiling lobby downlight bulbs!
+    // Cantilevered steel-and-glass main entrance canopy + Double Automatic Glass Lobby Doors + glowing lobby bulbs!
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.28, 3.0), M.viCanopyMat);
     canopy.position.set(0, 4.1, podD / 2 + 1.35);
     group.add(canopy);
+    this._addBuildingDoor(group, 0, 0.04, (d + 0.6) / 2 + 0.04, 0, 'glass_double');
+    this._addBuildingDoor(group, 0, 0.04, -(d + 0.6) / 2 - 0.04, Math.PI, 'glass_double');
     for (const bx of [-w * 0.22, 0, w * 0.22]) {
       const lobbyBulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), M.bulbMatPowered);
       lobbyBulb.position.set(bx, 3.88, podD / 2 + 1.55);
@@ -846,12 +928,14 @@ export default class WorldBuilder {
     slatPanel.position.set(w * 0.31, 5.65, d / 2 + 0.1);
     group.add(slatPanel);
 
-    // Sculpted twin veined marble portico piers + overhang roof + 3D cantilevered balcony slab!
+    // Sculpted twin veined marble portico piers + GRAND DOUBLE LUXURY FRONT DOOR + side BQ door!
     for (const px of [-w * 0.38, -w * 0.04]) {
       const pier = new THREE.Mesh(new THREE.BoxGeometry(0.62, 3.85, 0.62), M.marbleMat);
       pier.position.set(px, 1.92, d / 2 + 1.35);
       group.add(pier);
     }
+    this._addBuildingDoor(group, -w * 0.21, 0.50, d / 2 + 0.04, 0, 'luxury_double');
+    this._addBuildingDoor(group, w / 2 + 0.04, 0.50, -d * 0.2, Math.PI / 2, 'wood');
 
     const balSlab = new THREE.Mesh(new THREE.BoxGeometry(w * 0.40, 0.24, 1.55), M.marbleMat);
     balSlab.position.set(w * 0.28, 3.92, d / 2 + 0.72);
@@ -1012,6 +1096,10 @@ export default class WorldBuilder {
         shopSign.position.set(sx, 2.85, -zSign * (wingD / 2 + 0.08));
         if (zSign > 0) shopSign.rotation.y = Math.PI;
         wg.add(shopSign);
+
+        // Street-facing Market Plaza Shop Entrance Doors on the outer roadside wall!
+        this._addBuildingDoor(wg, sx, 0.04, zSign * (coreHalfD + 0.04), zSign > 0 ? 0 : Math.PI, isTech ? 'glass_double' : 'steel');
+        this._addWallLightBulb(wg, sx, 3.0, zSign * (coreHalfD + 0.06), zSign > 0 ? 0 : Math.PI, isTech, false);
       }
 
       // Roof parapet + corrugated overhang
@@ -1126,6 +1214,9 @@ export default class WorldBuilder {
       col.position.set(px, 3.6, mz + d / 2 + 3.5);
       g.add(col);
     }
+    // Grand Banana Island Double Mahogany & Gold Front Entrance Doors + Rear Terrace Door!
+    this._addBuildingDoor(g, 0, 0.06, mz + d / 2 + 0.08, 0, 'luxury_double');
+    this._addBuildingDoor(g, 0, 0.06, mz - d / 2 - 0.08, Math.PI, 'glass_double');
 
     for (const wy of [2.4, 6.2, 9.0]) {
       const glass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.84, 2.3, 0.14), M.mansionGlassMat);
@@ -1295,13 +1386,58 @@ export default class WorldBuilder {
       cabinWin.position.set(8.6, 1.85, 1.4);
       gg.add(cabinWin);
 
-      // Visual Estate Security Guard standing on duty beside the boom pedestal (clear of driving lane!)
-      const guardBody = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.28, 1.25, 8), guardUniformMat);
-      guardBody.position.set(6.75, 0.95, -0.4);
-      gg.add(guardBody);
-      const guardHead = new THREE.Mesh(new THREE.SphereGeometry(0.18, 8, 8), new THREE.MeshStandardMaterial({ color: '#5c3a21' }));
-      guardHead.position.set(6.75, 1.72, -0.4);
-      gg.add(guardHead);
+      // REAL Rigged 3D Banana Island Estate Security Officer standing on duty beside the boom pedestal!
+      const guardAnchor = new THREE.Group();
+      guardAnchor.position.set(6.75, 0.02, -0.4);
+      guardAnchor.rotation.y = Math.PI; // faces incoming road visitors!
+      gg.add(guardAnchor);
+      assets.loadRiggedHuman('male').then(({ scene: guardModel, animations }) => {
+        if (!guardAnchor.parent) return;
+        const gBox = new THREE.Box3().setFromObject(guardModel);
+        const rawH = Math.max(0.5, gBox.max.y - gBox.min.y);
+        const sc = 1.82 / rawH;
+        guardModel.scale.setScalar(sc);
+        guardModel.position.y = -gBox.min.y * sc;
+        guardModel.traverse((o) => {
+          if (!o.isMesh) return;
+          o.castShadow = false;
+          o.receiveShadow = true;
+          const nm = (o.name || '').toLowerCase();
+          if (nm.includes('eye')) return;
+          const mat = o.material ? o.material.clone() : new THREE.MeshStandardMaterial();
+          mat.color = nm.includes('head') ? new THREE.Color('#5a321b') : new THREE.Color('#0c2344'); // Crisp Navy Estate Security Uniform!
+          mat.roughness = 0.65;
+          o.material = mat;
+        });
+        // Security Officer Peak Cap + Gold Badge on top of head!
+        const capCrown = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.14, 0.13, 0.09, 10),
+          new THREE.MeshStandardMaterial({ color: '#0c2344', roughness: 0.5 })
+        );
+        capCrown.position.set(0, 1.83, 0);
+        guardAnchor.add(capCrown);
+        const capBrim = new THREE.Mesh(
+          new THREE.BoxGeometry(0.22, 0.025, 0.14),
+          new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.3 })
+        );
+        capBrim.position.set(0, 1.79, 0.09);
+        guardAnchor.add(capBrim);
+        const badge = new THREE.Mesh(
+          new THREE.BoxGeometry(0.05, 0.05, 0.02),
+          new THREE.MeshStandardMaterial({ color: '#FFD700', metalness: 0.85, roughness: 0.2 })
+        );
+        badge.position.set(0, 1.83, 0.135);
+        guardAnchor.add(badge);
+
+        guardAnchor.add(guardModel);
+        const mixer = new THREE.AnimationMixer(guardModel);
+        const idleClip =
+          animations.find((c) => /idle_loop|idle$/i.test(c.name)) ||
+          animations.find((c) => /idle/i.test(c.name)) ||
+          animations[0];
+        if (idleClip) mixer.clipAction(idleClip).play();
+        this._guardMixers.push(mixer);
+      }).catch(() => {});
 
       // Boom Barrier Pedestal + Dynamic Pivoting Red/White Arm
       const ped = new THREE.Mesh(new THREE.BoxGeometry(0.55, 1.15, 0.55), redMat);
@@ -1332,11 +1468,15 @@ export default class WorldBuilder {
     }
   }
 
-  /** Smoothly animates the Banana Island boom barriers open once the player has security clearance. */
+  /** Smoothly animates the Banana Island boom barriers & live rigged Security Guards. */
   updateGateAnimations(dt, unlocked) {
     const targetZ = unlocked ? -1.32 : 0; // swings upward cleanly
     for (const arm of this.estateGateArms) {
       arm.rotation.z += (targetZ - arm.rotation.z) * Math.min(1, dt * 4.5);
+    }
+    if (this._guardMixers?.length) {
+      const safeDt = Math.min(dt, 0.05);
+      for (const m of this._guardMixers) m.update(safeDt);
     }
   }
 
