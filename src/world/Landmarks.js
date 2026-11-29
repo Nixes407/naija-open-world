@@ -422,6 +422,128 @@ export default class Landmarks {
     return group;
   }
 
+  /* ------------------------------------------------------------------------ */
+  /* 5. Civic Towers / Ozumba Mbadiwe Waterfront Spire (Victoria Island!)     */
+  /*    Signature dark-emerald glass tower topped with stepped white spire    */
+  /*    overlooking the Lagos Lagoon (authentic VI waterfront silhouette!)    */
+  /* ------------------------------------------------------------------------ */
+
+  _buildCivicWaterfrontTower(x, z) {
+    const group = new THREE.Group();
+    const towerTex = assets.getGlassTowerTextures();
+    const emeraldGlass = new THREE.MeshStandardMaterial({
+      map: towerTex.map,
+      emissiveMap: towerTex.emissiveMap,
+      color: '#2c7a6b',
+      emissive: '#ffdca0',
+      emissiveIntensity: 0,
+      roughness: 0.14,
+      metalness: 0.78,
+      envMapIntensity: 1.5,
+    });
+    assets.registerNepaMaterial(emeraldGlass, { maxIntensity: 0.95, generatorBacked: true });
+
+    const whiteClad = assets.createPBRMaterial('concrete_wall', {
+      color: '#f2f4f7', repeatX: 3, repeatY: 6, roughness: 0.45, normalScale: 0.25, cacheKey: 'civic_white_clad',
+    });
+    const trimMat = new THREE.MeshStandardMaterial({ color: '#d8e0e6', roughness: 0.4, metalness: 0.35 });
+
+    // Waterfront podium terrace + concrete base pier
+    const podium = new THREE.Mesh(new THREE.BoxGeometry(30, 8.5, 24), whiteClad);
+    podium.position.y = 4.25;
+    podium.castShadow = true;
+    podium.receiveShadow = true;
+    group.add(podium);
+    const podGlass = new THREE.Mesh(new THREE.BoxGeometry(30.3, 4.4, 24.3), emeraldGlass);
+    podGlass.position.y = 4.6;
+    group.add(podGlass);
+
+    // Deep emerald-green architectural glass curtain shaft + horizontal spandrel floor bands!
+    const shaft = new THREE.Mesh(new THREE.BoxGeometry(22, 54, 18), emeraldGlass);
+    shaft.position.y = 35.5;
+    shaft.castShadow = true;
+    group.add(shaft);
+    for (let fy = 15; fy <= 59; fy += 5.5) {
+      const band = new THREE.Mesh(new THREE.BoxGeometry(22.5, 0.45, 18.5), trimMat);
+      band.position.y = fy;
+      group.add(band);
+    }
+
+    // Signature stepped white architectural crown + tapered spire (iconic Ozumba Mbadiwe landmark!)
+    const crown1 = new THREE.Mesh(new THREE.BoxGeometry(15, 5.5, 13), whiteClad);
+    crown1.position.y = 65.2;
+    group.add(crown1);
+    const crown2 = new THREE.Mesh(new THREE.BoxGeometry(9.5, 5.0, 8.5), whiteClad);
+    crown2.position.y = 70.5;
+    group.add(crown2);
+    const spire = new THREE.Mesh(new THREE.ConeGeometry(3.4, 24, 4), whiteClad);
+    spire.rotation.y = Math.PI / 4;
+    spire.position.y = 85.0;
+    group.add(spire);
+
+    const mast = new THREE.Mesh(new THREE.CylinderGeometry(0.14, 0.22, 10, 6), whiteClad);
+    mast.position.y = 101.5;
+    group.add(mast);
+
+    group.position.set(x, 0, z);
+    group.name = 'CivicWaterfrontTower';
+    return group;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* 6. Ikoyi / VI Twin Lagoon High-Rises & Terracotta Waterfront Complex     */
+  /* ------------------------------------------------------------------------ */
+
+  _buildIkoyiWaterfrontSkyline(x, z) {
+    const group = new THREE.Group();
+    const towerTex = assets.getGlassTowerTextures();
+    const glassMat = new THREE.MeshStandardMaterial({
+      map: towerTex.map,
+      emissiveMap: towerTex.emissiveMap,
+      emissive: '#ffe2aa',
+      emissiveIntensity: 0,
+      roughness: 0.14,
+      metalness: 0.78,
+    });
+    assets.registerNepaMaterial(glassMat, { maxIntensity: 1.0, generatorBacked: true });
+
+    const creamMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#ebe4d8', repeatX: 3, repeatY: 8, roughness: 0.65, normalScale: 0.35, cacheKey: 'ikoyi_cream_clad',
+    });
+    const brickMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#7d2f2b', repeatX: 3, repeatY: 3, roughness: 0.72, normalScale: 0.45, cacheKey: 'ikoyi_terracotta_wall',
+    });
+
+    // Twin sleek Ikoyi residential high-rises overlooking the Lagoon!
+    const t1 = new THREE.Mesh(new THREE.BoxGeometry(15, 72, 15), glassMat);
+    t1.position.set(-16, 36, -6);
+    t1.castShadow = true;
+    group.add(t1);
+
+    const t2 = new THREE.Mesh(new THREE.BoxGeometry(16, 80, 14), creamMat);
+    t2.position.set(6, 40, -10);
+    t2.castShadow = true;
+    group.add(t2);
+    const t2Glass = new THREE.Mesh(new THREE.BoxGeometry(16.3, 76, 10), glassMat);
+    t2Glass.position.set(6, 39, -10);
+    group.add(t2Glass);
+
+    // Flagship terracotta-red & cream waterfront complex in front
+    const front = new THREE.Mesh(new THREE.BoxGeometry(28, 22, 18), brickMat);
+    front.position.set(-4, 11, 18);
+    front.castShadow = true;
+    group.add(front);
+    for (const wx of [-12, 0, 12]) {
+      const bay = new THREE.Mesh(new THREE.BoxGeometry(4.6, 23, 18.6), creamMat);
+      bay.position.set(-4 + wx, 11.5, 18);
+      group.add(bay);
+    }
+
+    group.position.set(x, 0, z);
+    group.name = 'IkoyiWaterfrontSkyline';
+    return group;
+  }
+
   build(options = {}) {
     const { cityOffsetX = 0, cityOffsetZ = 0 } = options;
 
@@ -431,6 +553,9 @@ export default class Landmarks {
     this._group.add(this._buildNationalTheatre(cityOffsetX + nationalTheatre.x, cityOffsetZ + nationalTheatre.z));
     this._group.add(this._buildLekkiBridge(cityOffsetX + lekkiBridge.x, cityOffsetZ + lekkiBridge.z));
     this._group.add(this._buildPedestrianBridge(cityOffsetX + pedestrianBridge.x, cityOffsetZ + pedestrianBridge.z));
+    // Authentic Lagos Lagoon Waterfront Landmarks sitting cleanly ON the Victoria Island / Ikoyi shoreline embankment!
+    this._group.add(this._buildCivicWaterfrontTower(cityOffsetX - 165, cityOffsetZ + 414));
+    this._group.add(this._buildIkoyiWaterfrontSkyline(cityOffsetX + 185, cityOffsetZ + 414));
 
     assets.batchStaticGroup(this._group, { quadrants: false });
     return this._group;

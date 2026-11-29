@@ -308,13 +308,19 @@ export default class StreetFurniture {
         const reg = getRegionForCell(r, c, gridRows, gridCols);
         const tier = reg.tierId;
         const isMarketDistrict = reg.id === 'lagos_island' || reg.id === 'alaba' || reg.id === 'mile12' || reg.id === 'ikeja' || reg.id === 'yaba' || reg.id === 'oshodi';
+        // Dedicated 52m x 52m Bank HQ Compound plots — keep front entrance gates 100% clear of sidewalk benches/stalls!
+        const isBankPlot = (r === 2 && c === 4) || (r === 7 && c === 4) || (r === 9 && c === 2);
 
         // A. Streetlights:
         if (tier === 'celebrities') {
           this._group.add(this._makeEstateLamp(cx - 15, cz + halfB - 1.3, 0));
           this._group.add(this._makeEstateLamp(cx + 15, cz + halfB - 1.3, 0));
           this._group.add(this._makeEstateLamp(cx,      cz - halfB + 1.3, Math.PI));
-          benchTransforms.push({ x: cx - 7, y: 0.09, z: cz + halfB - 1.8, ry: 0, s: 2.3 });
+          if (!isBankPlot) {
+            const bx = cx - 7, bz = cz + halfB - 1.8;
+            benchTransforms.push({ x: bx, y: 0.02, z: bz, ry: 0, s: 2.3 });
+            this.colliders.push({ x: bx, z: bz, w: 2.4, d: 1.0, h: 1.1, rotY: 0, kind: 'bench' });
+          }
 
           // Luxury Courtyard Stone Fountains & Tropical Banana Plants in Banana Island estates
           if ((r + c) % 3 === 0 && !(r === 8 && c === 8) && !(r === 9 && c === 10) && fountainTransforms.length < 7) {
@@ -327,70 +333,82 @@ export default class StreetFurniture {
             bananaPlantTransforms.push({ x: cx + 18.2, y: 0.04, z: cz + 18.2, ry: rand() * Math.PI * 2, s: 2.1 + rand() * 0.45 });
           }
         } else if (tier === 'first_class') {
-          lightTransforms.push({ x: cx - 14, y: 0.09, z: cz + halfB - 1.3, ry: 0, s: 6.7 });
-          lightTransforms.push({ x: cx + 14, y: 0.09, z: cz - halfB + 1.3, ry: Math.PI, s: 6.7 });
-          if ((r + c) % 2 === 0) {
-            benchTransforms.push({ x: cx, y: 0.09, z: cz + halfB - 2.0, ry: 0, s: 2.3 });
+          lightTransforms.push({ x: cx - 14, y: 0.02, z: cz + halfB - 1.3, ry: 0, s: 6.7 });
+          lightTransforms.push({ x: cx + 14, y: 0.02, z: cz - halfB + 1.3, ry: Math.PI, s: 6.7 });
+          if (!isBankPlot && (r + c) % 2 === 0) {
+            const bx = cx - 8.5, bz = cz + halfB - 1.9;
+            benchTransforms.push({ x: bx, y: 0.02, z: bz, ry: 0, s: 2.3 });
+            this.colliders.push({ x: bx, z: bz, w: 2.4, d: 1.0, h: 1.1, rotY: 0, kind: 'bench' });
           }
-          // Estate boulevard CCTV, exterior AC compressor condensers, LAWMA trash stations & EKEDC power boxes!
+          // Estate boulevard CCTV, LAWMA trash stations & EKEDC power boxes (with solid colliders; AC units stay mounted on walls!)
           if ((r === 7 || r === 9) && (c === 2 || c === 4) && cctvTransforms.length < 8) {
             cctvTransforms.push({ x: cx - 14.0, y: 5.1, z: cz + halfB - 1.4, ry: -Math.PI * 0.25, s: 1.35 });
           }
-          if ((r + c) % 2 === 0 && airconTransforms.length < 28) {
-            airconTransforms.push({ x: cx - 19.5, y: 0.14, z: cz + 16.5, ry: 0, s: 0.68 });
+          if (!isBankPlot && (r + c) % 3 === 1 && trashCanTransforms.length < 24) {
+            const tx = cx + 17.0, tz = cz + halfB - 2.0;
+            trashCanTransforms.push({ x: tx, y: 0.02, z: tz, ry: 0, s: 0.82 });
+            this.colliders.push({ x: tx, z: tz, w: 0.9, d: 0.9, h: 1.2, rotY: 0, kind: 'trash_can' });
           }
-          if ((r + c) % 3 === 1 && trashCanTransforms.length < 24) {
-            trashCanTransforms.push({ x: cx + 17.0, y: 0.09, z: cz + halfB - 2.0, ry: 0, s: 0.82 });
-          }
-          if ((r + c) % 4 === 0 && powerBoxTransforms.length < 20) {
-            powerBoxTransforms.push({ x: cx - 18.5, y: 0.09, z: cz - halfB + 2.2, ry: Math.PI, s: 1.85 });
+          if (!isBankPlot && (r + c) % 4 === 0 && powerBoxTransforms.length < 20) {
+            const px = cx - 18.5, pz = cz - halfB + 2.2;
+            powerBoxTransforms.push({ x: px, y: 0.02, z: pz, ry: Math.PI, s: 1.85 });
+            this.colliders.push({ x: px, z: pz, w: 1.4, d: 1.0, h: 1.8, rotY: 0, kind: 'power_box' });
           }
         } else if (tier === 'ghetto') {
           if ((r + c) % 2 === 0) {
-            lightTransforms.push({ x: cx - 14, y: 0.09, z: cz + halfB - 1.3, ry: 0, s: 6.7 });
+            lightTransforms.push({ x: cx - 14, y: 0.02, z: cz + halfB - 1.3, ry: 0, s: 6.7 });
           }
-          if ((r + c) % 3 === 0 && powerBoxTransforms.length < 20) {
-            powerBoxTransforms.push({ x: cx + 18.0, y: 0.09, z: cz - halfB + 2.4, ry: Math.PI, s: 1.85 });
+          if (!isBankPlot && (r + c) % 3 === 0 && powerBoxTransforms.length < 20) {
+            const px = cx + 18.0, pz = cz - halfB + 2.4;
+            powerBoxTransforms.push({ x: px, y: 0.02, z: pz, ry: Math.PI, s: 1.85 });
+            this.colliders.push({ x: px, z: pz, w: 1.4, d: 1.0, h: 1.8, rotY: 0, kind: 'power_box' });
           }
         }
 
-        // B. Lagos Bus Stops (Mainland & First Class avenues — tucked safely inside sidewalk!)
-        if ((tier === 'ghetto' || tier === 'first_class') && (r + c) % 4 === 1) {
+        // B. Lagos Bus Stops (Mainland & First Class avenues — clear of Bank Compound gates!)
+        if (!isBankPlot && (tier === 'ghetto' || tier === 'first_class') && (r + c) % 4 === 1) {
           const info = BUS_STOP_NAMES[busStopIdx % BUS_STOP_NAMES.length];
           busStopIdx++;
-          this._group.add(this._makeLagosBusStop(cx, cz + halfB - 2.1, 0, info));
+          const bsX = cx, bsZ = cz + halfB - 2.1;
+          this._group.add(this._makeLagosBusStop(bsX, bsZ, 0, info));
+          this.colliders.push({ x: bsX, z: bsZ - 0.55, w: 4.8, d: 0.8, h: 2.8, rotY: 0, kind: 'bus_stop' });
         }
 
-        // C. Stacked Market Crates in ALL Major Lagos Markets (Balogun, Computer Village, Oshodi, Mile 12, Alaba, Tejuosho!)
-        if (isMarketDistrict && crateTransforms.length < 60 && rand() < 0.72) {
+        // C. Stacked Market Crates in ALL Major Lagos Markets (clear of Bank plots + solid colliders!)
+        if (!isBankPlot && isMarketDistrict && crateTransforms.length < 60 && rand() < 0.72) {
           const baseX = cx - 9.0 + (rand() - 0.5) * 6;
           const baseZ = cz + halfB - 4.0;
-          crateTransforms.push({ x: baseX,        y: 0.09, z: baseZ,        ry: rand() * 0.4, s: 1.45 });
-          crateTransforms.push({ x: baseX + 0.55, y: 0.09, z: baseZ + 0.15, ry: rand() * 0.4, s: 1.45 });
+          crateTransforms.push({ x: baseX,        y: 0.02, z: baseZ,        ry: rand() * 0.4, s: 1.45 });
+          crateTransforms.push({ x: baseX + 0.55, y: 0.02, z: baseZ + 0.15, ry: rand() * 0.4, s: 1.45 });
           if (rand() < 0.65) {
-            crateTransforms.push({ x: baseX + 0.25, y: 0.46, z: baseZ + 0.06, ry: rand() * 0.5, s: 1.45 });
+            crateTransforms.push({ x: baseX + 0.25, y: 0.39, z: baseZ + 0.06, ry: rand() * 0.5, s: 1.45 });
           }
+          this.colliders.push({ x: baseX + 0.25, z: baseZ + 0.05, w: 1.3, d: 0.9, h: 0.9, rotY: 0, kind: 'crates' });
         }
 
         // D. Roadside Market Stalls — STRICTLY inside block setback (halfB - 3.6m = 23.4m)!
-        if ((tier === 'ghetto' || reg.id === 'lagos_island') && !(r === 2 && c === 8) && !(r === 4 && c === 7)) {
+        if (!isBankPlot && (tier === 'ghetto' || reg.id === 'lagos_island') && !(r === 2 && c === 8) && !(r === 4 && c === 7)) {
           if (rand() < 0.72) {
             for (const sx of [-11.5, -7.2]) {
               this._group.add(this._makeMarketStall(cx + sx, cz - halfB + 3.6, Math.PI, rand));
+              this.colliders.push({ x: cx + sx, z: cz - halfB + 3.6, w: 2.9, d: 1.5, h: 2.3, rotY: 0, kind: 'market_stall' });
             }
           }
           // "I Better Pass My Neighbor" portable generators + real 3D Fuel Jerrycans!
           if (tier === 'ghetto' && rand() < 0.65) {
             this._group.add(this._makePortableGenerator(cx + 12, cz - halfB + 3.2, Math.PI));
+            this.colliders.push({ x: cx + 12, z: cz - halfB + 3.2, w: 1.0, d: 0.8, h: 0.9, rotY: 0, kind: 'generator' });
             if (jerrycanTransforms.length < 22) {
-              jerrycanTransforms.push({ x: cx + 13.0, y: 0.09, z: cz - halfB + 3.2, ry: rand() * Math.PI * 2, s: 1.45 });
+              jerrycanTransforms.push({ x: cx + 13.0, y: 0.02, z: cz - halfB + 3.2, ry: rand() * Math.PI * 2, s: 1.45 });
               if (rand() < 0.5) {
-                jerrycanTransforms.push({ x: cx + 13.45, y: 0.09, z: cz - halfB + 3.55, ry: rand() * Math.PI * 2, s: 1.38 });
+                jerrycanTransforms.push({ x: cx + 13.45, y: 0.02, z: cz - halfB + 3.55, ry: rand() * Math.PI * 2, s: 1.38 });
               }
             }
           }
           if (tier === 'ghetto' && rand() < 0.4) {
-            dumpsterTransforms.push({ x: cx + halfB - 3.2, y: 0.09, z: cz + 10, ry: -Math.PI / 2, s: 2.2 });
+            const dx = cx + halfB - 3.2, dz = cz + 10;
+            dumpsterTransforms.push({ x: dx, y: 0.02, z: dz, ry: -Math.PI / 2, s: 2.2 });
+            this.colliders.push({ x: dx, z: dz, w: 1.6, d: 2.2, h: 1.4, rotY: 0, kind: 'dumpster' });
           }
           if (tier === 'ghetto' && rand() < 0.52 && barrelTransforms.length < 26) {
             barrelTransforms.push({ x: cx + halfB - 3.4, y: 0.09, z: cz - 9.5, ry: rand() * Math.PI * 2, s: 1.05 });
@@ -480,7 +498,6 @@ export default class StreetFurniture {
     assets.spawnInstancedProp('jerrycan',     jerrycanTransforms,    this._group, { castShadow: false });
     assets.spawnInstancedProp('barrel',       barrelTransforms,      this._group, { castShadow: false });
     assets.spawnInstancedProp('tyre',         tyreTransforms,        this._group, { castShadow: false });
-    assets.spawnInstancedProp('aircon',       airconTransforms,      this._group, { castShadow: false });
     assets.spawnInstancedProp('power_box',    powerBoxTransforms,    this._group, { castShadow: false });
     assets.spawnInstancedProp('crate',        crateTransforms,       this._group, { castShadow: false });
     assets.spawnInstancedProp('trash_can',    trashCanTransforms,    this._group, { castShadow: false });

@@ -421,25 +421,54 @@ export default class AmbientDetails {
         } else if (reg.tierId === 'first_class') {
           for (const ox of [-16, 16]) {
             palmTransforms.push({
-              x: cx + ox, y: 0.09, z: cz + halfB - 1.5,
+              x: cx + ox, y: 0.02, z: cz + halfB - 1.5,
               rotY: rand() * Math.PI * 2, scale: 0.92 + rand() * 0.18,
             });
           }
-        } else if (reg.tierId === 'ghetto' && rand() < 0.35) {
-          palmTransforms.push({
-            x: cx + halfB - 2.2, y: 0.09, z: cz - halfB + 2.2,
-            rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.2,
-          });
+          // Lush tropical Lagos Mango/Almond shade canopy weaving between compounds & avenues!
+          for (const [tx, tz] of [[-22.5, -22.5], [22.5, 22.5], [0, 0], [-22.5, 0], [22.5, -22.5]]) {
+            if (rand() < 0.72) {
+              shadeTransforms.push({
+                x: cx + tx + (rand() - 0.5) * 2.5,
+                y: 0.02,
+                z: cz + tz + (rand() - 0.5) * 2.5,
+                rotY: rand() * Math.PI * 2,
+                scale: 0.82 + rand() * 0.42,
+              });
+            }
+          }
+        } else if (reg.tierId === 'ghetto') {
+          if (rand() < 0.55) {
+            palmTransforms.push({
+              x: cx + halfB - 2.2, y: 0.02, z: cz - halfB + 2.2,
+              rotY: rand() * Math.PI * 2, scale: 0.85 + rand() * 0.2,
+            });
+          }
+          // Authentic Mainland compound trees (mango/pawpaw/almond shade trees tucked between houses!)
+          for (const [tx, tz] of [[-22.5, 0], [22.5, 0], [0, -22.5]]) {
+            if (rand() < 0.55) {
+              shadeTransforms.push({
+                x: cx + tx, y: 0.02, z: cz + tz,
+                rotY: rand() * Math.PI * 2, scale: 0.78 + rand() * 0.35,
+              });
+            }
+          }
         }
       }
     }
 
-    // Marina coastal coconut palms along Lagos Lagoon seawall (z = 426)
-    for (let x = -400; x <= 400; x += 26) {
+    // Marina coastal coconut palms & lush waterfront shade trees along Lagos Lagoon seawall (z = 426)
+    for (let x = -400; x <= 400; x += 22) {
       palmTransforms.push({
-        x, y: 0.05, z: LAGOS_MAP_CONFIG.shoreZ - 6,
+        x, y: 0.02, z: LAGOS_MAP_CONFIG.shoreZ - 6,
         rotY: rand() * Math.PI * 2, scale: 0.95 + rand() * 0.25,
       });
+      if (Math.abs(x) % 44 < 22) {
+        shadeTransforms.push({
+          x: x + 10, y: 0.02, z: LAGOS_MAP_CONFIG.shoreZ - 9,
+          rotY: rand() * Math.PI * 2, scale: 0.95 + rand() * 0.32,
+        });
+      }
     }
 
     const cleanPalms = palmTransforms.filter((t) => isTreeClear(t.x, t.z));

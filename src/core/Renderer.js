@@ -431,22 +431,66 @@ export class Renderer {
     return texture;
   }
 
-  /** The 500m x 500m ground plane textured with real CC0 laterite soil PBR. */
+  /**
+   * Lush tropical Lagos ground plane (deep coastal greenery + warm earth flecks),
+   * ending cleanly at the Lagos Lagoon seawall (z = 432) so the reflective Lagos
+   * Lagoon water, yacht jetties, speedboats & Lekki-Ikoyi Link Bridge shine cleanly!
+   */
   _createGround() {
-    const geometry = new THREE.PlaneGeometry(WORLD_SIZE, WORLD_SIZE, 1, 1);
-    const material = assets.createPBRMaterial('soil', {
-      color: '#C89D72',
-      repeatX: 135,
-      repeatY: 135,
-      roughness: 0.96,
+    const size = 512;
+    const canvas = document.createElement('canvas');
+    canvas.width = size;
+    canvas.height = size;
+    const ctx = canvas.getContext('2d');
+
+    // Deep tropical West African coastal grass base (matches real Lagos drone footage!)
+    ctx.fillStyle = '#3f6335';
+    ctx.fillRect(0, 0, size, size);
+
+    const rng = mulberry32(0x1A605);
+    // Broad organic lush foliage & sun-dappled lawn variations
+    for (let i = 0; i < 160; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      const r = 18 + rng() * 54;
+      const tone = rng();
+      ctx.fillStyle =
+        tone < 0.35 ? 'rgba(46, 82, 38, 0.32)' :
+        tone < 0.72 ? 'rgba(84, 118, 62, 0.28)' :
+                      'rgba(116, 102, 74, 0.16)';
+      ctx.beginPath();
+      ctx.arc(x, y, r, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    for (let i = 0; i < 2400; i++) {
+      const x = rng() * size;
+      const y = rng() * size;
+      ctx.fillStyle = rng() > 0.5 ? 'rgba(30,58,26,0.22)' : 'rgba(105,142,76,0.18)';
+      ctx.fillRect(x, y, 2, 3);
+    }
+
+    const tex = new THREE.CanvasTexture(canvas);
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.RepeatWrapping;
+    tex.repeat.set(95, 78);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = Math.min(this.webgl?.capabilities?.getMaxAnisotropy?.() || 4, 8);
+
+    // Stop land strictly at Lagos Lagoon shoreline (z = 432) so the southern water is 100% real Lagoon!
+    const shoreZ = 432;
+    const northZ = -WORLD_SIZE / 2;
+    const landDepth = shoreZ - northZ;
+    const geometry = new THREE.PlaneGeometry(WORLD_SIZE, landDepth, 1, 1);
+    const material = new THREE.MeshStandardMaterial({
+      map: tex,
+      roughness: 0.94,
       metalness: 0.0,
-      normalScale: 0.65,
-      cacheKey: 'lagos_ground_soil',
     });
 
     const ground = new THREE.Mesh(geometry, material);
     ground.name = 'Ground';
     ground.rotation.x = -Math.PI / 2;
+    ground.position.set(0, 0, (northZ + shoreZ) / 2);
     ground.receiveShadow = true;
     return ground;
   }

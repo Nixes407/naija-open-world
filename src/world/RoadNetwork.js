@@ -309,8 +309,8 @@ export default class RoadNetwork {
     }
 
     // ── Block Sidewalks, Kerbs & Ghetto Open Drainage Gutters ──────────────
-    // Visual 9cm step-ups (no sharp vertical blocking walls!)
-    const paveH = 0.09;
+    // Sleek 2.4cm flush kerbs so player feet NEVER sink into sidewalks or aprons!
+    const paveH = 0.024;
     const paveW = 2.4;
     const kerbW = 0.24;
     const gutterW = 0.52;
@@ -362,9 +362,9 @@ export default class RoadNetwork {
             this._group.add(gutter);
 
             for (const bx of [-12, 0, 12]) {
-              dummy.position.set(cx + bx, 0.08, cz + sign * (edge + gutterW / 2));
+              dummy.position.set(cx + bx, 0.018, cz + sign * (edge + gutterW / 2));
               dummy.rotation.set(0, 0, 0);
-              dummy.scale.set(2.8, 0.10, gutterW + 0.35);
+              dummy.scale.set(2.8, 0.03, gutterW + 0.35);
               dummy.updateMatrix();
               slabMatrices.push(dummy.matrix.clone());
             }

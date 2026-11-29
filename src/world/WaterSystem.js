@@ -79,17 +79,17 @@ export default class WaterSystem {
     const waterGeo = new THREE.PlaneGeometry(width, length, 2, 2);
     waterGeo.rotateX(-Math.PI / 2);
 
-    // Lightweight reflective PBR water (GPU normal-map scroll, zero CPU vertex loop)
+    // Lightweight reflective PBR Lagos Lagoon water (authentic deep coastal green-blue!)
     const waterMat = new THREE.MeshStandardMaterial({
-      color: new THREE.Color('#0c4c68'),
-      roughness: 0.16,
-      metalness: 0.34,
+      color: new THREE.Color('#195d6e'),
+      roughness: 0.14,
+      metalness: 0.28,
       normalMap: this._normalTex,
       normalScale: new THREE.Vector2(0.55, 0.55),
     });
 
     const lagoon = new THREE.Mesh(waterGeo, waterMat);
-    lagoon.position.set(x, -0.35, lagoonCenterZ);
+    lagoon.position.set(x, -0.25, lagoonCenterZ);
     lagoon.receiveShadow = false;
     lagoon.name = 'lagoon';
     this._group.add(lagoon);
@@ -110,18 +110,57 @@ export default class WaterSystem {
     seawall.castShadow = true;
     this._group.add(seawall);
 
-    // Waterfront promenade walkway
+    // Flush waterfront promenade walkway (zero foot sinking!)
     const promMat = assets.createPBRMaterial('pavers', {
-      color: '#bdb19e',
+      color: '#c4bcb0',
       repeatX: 50,
       repeatY: 2,
-      roughness: 0.88,
+      roughness: 0.86,
       cacheKey: 'lagos_marina_promenade',
     });
-    const promenade = new THREE.Mesh(new THREE.BoxGeometry(width, 0.25, 6.0), promMat);
-    promenade.position.set(x, 0.12, shoreZ - 4.8);
+    const promGeo = new THREE.PlaneGeometry(width, 6.4);
+    promGeo.rotateX(-Math.PI / 2);
+    const promenade = new THREE.Mesh(promGeo, promMat);
+    promenade.position.set(x, 0.018, shoreZ - 4.8);
     promenade.receiveShadow = true;
     this._group.add(promenade);
+
+    // Authentic Lagos Lagoon White Concrete Yacht Jetty & Moored Lagos Speedboats!
+    const jettyMat = new THREE.MeshStandardMaterial({ color: '#eef2f6', roughness: 0.65 });
+    const postMat  = new THREE.MeshStandardMaterial({ color: '#334155', roughness: 0.6, metalness: 0.5 });
+    const boatWhite = new THREE.MeshStandardMaterial({ color: '#f8fafc', roughness: 0.3, metalness: 0.25 });
+    const boatRed   = new THREE.MeshStandardMaterial({ color: '#b91c1c', roughness: 0.35, metalness: 0.3 });
+
+    for (const jx of [-90, 95]) {
+      const deck = new THREE.Mesh(new THREE.BoxGeometry(16, 0.45, 22), jettyMat);
+      deck.position.set(jx, 0.12, shoreZ + 11);
+      deck.receiveShadow = true;
+      this._group.add(deck);
+
+      for (const px of [-7.2, 0, 7.2]) {
+        for (const pz of [4, 12, 20]) {
+          const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 2.2, 6), postMat);
+          piling.position.set(jx + px, -0.8, shoreZ + pz);
+          this._group.add(piling);
+        }
+      }
+
+      // Moored Lagos Lagoon speedboat drifting beside jetty!
+      const bx = jx + 14;
+      const bz = shoreZ + 28;
+      const hull = new THREE.Mesh(new THREE.BoxGeometry(2.6, 0.85, 7.2), boatWhite);
+      hull.position.set(bx, -0.05, bz);
+      hull.rotation.y = 0.25;
+      this._group.add(hull);
+      const stripe = new THREE.Mesh(new THREE.BoxGeometry(2.68, 0.24, 6.8), boatRed);
+      stripe.position.set(bx, 0.14, bz);
+      stripe.rotation.y = 0.25;
+      this._group.add(stripe);
+      const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.9, 2.8), boatWhite);
+      cabin.position.set(bx, 0.72, bz - 0.5);
+      cabin.rotation.y = 0.25;
+      this._group.add(cabin);
+    }
 
     // Shoreline whitewater foam strip along seawall base
     const foamMat = new THREE.MeshStandardMaterial({

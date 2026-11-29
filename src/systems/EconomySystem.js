@@ -127,21 +127,28 @@ export default class EconomySystem {
         const mikanoMat  = new THREE.MeshStandardMaterial({ color: '#1b5e20', roughness: 0.45, metalness: 0.35 });
         const carCols    = ['#1e293b', '#b91c1c', '#e2e8f0', '#1d4ed8'];
 
-        // 1. Huge Compound Paved Lot (44m wide x 40m deep) + Driveway Apron to Road!
-        const compoundFloor = new THREE.Mesh(new THREE.BoxGeometry(44, 0.14, 40), tileMat);
-        compoundFloor.position.set(0, 0.07, 0);
+        // 1. Flush Compound Paved Lot (44m wide x 40m deep) + Driveway Apron to Road!
+        //    Placed strictly flush at y = 0.012..0.016m so player shoes stand ON TOP cleanly (zero foot sinking!).
+        const compoundFloorGeo = new THREE.PlaneGeometry(44, 40);
+        compoundFloorGeo.rotateX(-Math.PI / 2);
+        const compoundFloor = new THREE.Mesh(compoundFloorGeo, tileMat);
+        compoundFloor.position.set(0, 0.012, 0);
         compoundFloor.receiveShadow = true;
         g.add(compoundFloor);
 
         // Asphalt Customer Car Park & Drive Lane inside Compound
-        const parkingLot = new THREE.Mesh(new THREE.BoxGeometry(36, 0.04, 17), asphaltMat);
-        parkingLot.position.set(0, 0.16, 10.5);
+        const parkGeo = new THREE.PlaneGeometry(36, 17);
+        parkGeo.rotateX(-Math.PI / 2);
+        const parkingLot = new THREE.Mesh(parkGeo, asphaltMat);
+        parkingLot.position.set(0, 0.016, 10.5);
         parkingLot.receiveShadow = true;
         g.add(parkingLot);
 
         // Driveway Apron connecting wide open front gate smoothly to the street
-        const apron = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.06, 6.2), asphaltMat);
-        apron.position.set(0, 0.13, 22.8);
+        const apronGeo = new THREE.PlaneGeometry(11.0, 6.4);
+        apronGeo.rotateX(-Math.PI / 2);
+        const apron = new THREE.Mesh(apronGeo, asphaltMat);
+        apron.position.set(0, 0.015, 22.8);
         apron.receiveShadow = true;
         g.add(apron);
 
@@ -149,8 +156,10 @@ export default class EconomySystem {
         for (const side of [-1, 1]) {
           for (let b = 0; b < 4; b++) {
             const bx = side * (6.2 + b * 3.1);
-            const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 5.2), lineMat);
-            stripe.position.set(bx, 0.19, 13.5);
+            const stripeGeo = new THREE.PlaneGeometry(0.14, 5.2);
+            stripeGeo.rotateX(-Math.PI / 2);
+            const stripe = new THREE.Mesh(stripeGeo, lineMat);
+            stripe.position.set(bx, 0.020, 13.5);
             g.add(stripe);
           }
         }
@@ -164,16 +173,16 @@ export default class EconomySystem {
         for (const pc of parkedSpots) {
           const carMat = new THREE.MeshStandardMaterial({ color: pc.col, roughness: 0.28, metalness: 0.65 });
           const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.3), carMat);
-          chassis.position.set(pc.x, 0.66, pc.z);
+          chassis.position.set(pc.x, 0.56, pc.z);
           g.add(chassis);
           const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.62, 2.2), glassMat);
-          cabin.position.set(pc.x, 1.28, pc.z - 0.1);
+          cabin.position.set(pc.x, 1.18, pc.z - 0.1);
           g.add(cabin);
           for (const wx of [-0.95, 0.95]) {
             for (const wz of [-1.35, 1.35]) {
               const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8), metalMat);
               wh.rotation.z = Math.PI / 2;
-              wh.position.set(pc.x + wx, 0.36, pc.z + wz);
+              wh.position.set(pc.x + wx, 0.32, pc.z + wz);
               g.add(wh);
             }
           }
@@ -327,9 +336,9 @@ export default class EconomySystem {
         }
 
         // Glowing Turquoise ATM Interaction Ring right inside the ATM Gallery Pavilion!
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.09, 6, 22), ringMat);
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.06, 6, 22), ringMat);
         ring.rotation.x = Math.PI / 2;
-        ring.position.set(atmX, 0.19, atmZ + 1.3);
+        ring.position.set(atmX, 0.035, atmZ + 1.3);
         g.add(ring);
 
         // 5. Rear-Left Standby Mikano Generator House (authentic Nigerian bank compound!)

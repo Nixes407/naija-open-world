@@ -43,10 +43,10 @@ import {
  */
 
 const RURAL_WALLS       = ['#C99E74', '#D7B992', '#B98C63', '#C8BDA8'];
-const GHETTO_WALLS      = ['#D5BF9E', '#C3B198', '#B8A68C', '#AEB9AD', '#C8B0A0', '#BFC0B6'];
-const FIRST_CLASS_WALLS = ['#F2EFE9', '#E4E0D8', '#ECE6D8', '#D8DCE0'];
-const ZINC_ROOFS_RUSTED = ['#A8573B', '#8E4931', '#B56B45', '#7D422C'];
-const ZINC_ROOFS_CLEAN  = ['#303940', '#274636', '#455159'];
+const GHETTO_WALLS      = ['#D98245', '#E4CEA4', '#C3B198', '#A6433A', '#B8CBBF', '#D4BEA0'];
+const FIRST_CLASS_WALLS = ['#F6F7F9', '#F0E8D8', '#E3996D', '#EFE1B8', '#DCE4EC', '#D2E4DB'];
+const ZINC_ROOFS_RUSTED = ['#A6372A', '#8F4930', '#5C646B', '#7E492B', '#2C5B42', '#B56B45'];
+const ZINC_ROOFS_CLEAN  = ['#1E74B8', '#C4424E', '#2B343E', '#C45724', '#1C6848', '#D46072', '#278CC4'];
 
 export default class WorldBuilder {
   constructor(scene) {
@@ -199,7 +199,7 @@ export default class WorldBuilder {
       color: '#888784', repeatX: 3, repeatY: 1, roughness: 0.95, normalScale: 0.85, cacheKey: 'lagos_sandcrete_block',
     });
     const courtyardPaverMat = assets.createPBRMaterial('interlock_pavers', {
-      color: '#c4bcae', repeatX: 7, repeatY: 7, roughness: 0.88, normalScale: 0.78, cacheKey: 'lagos_courtyard_interlock',
+      color: '#adb4bc', repeatX: 7, repeatY: 7, roughness: 0.86, normalScale: 0.72, cacheKey: 'lagos_courtyard_interlock',
     });
     const luxuryDrivewayMat = assets.createPBRMaterial('luxury_stone', {
       color: '#e5e0d4', repeatX: 5, repeatY: 6, roughness: 0.72, normalScale: 0.55, cacheKey: 'lagos_luxury_driveway',
@@ -412,32 +412,44 @@ export default class WorldBuilder {
       color: roofColor,
       repeatX: 3,
       repeatY: 3,
-      roughness: rusty ? 0.78 : 0.58,
-      metalness: rusty ? 0.28 : 0.42,
-      normalScale: rusty ? 1.05 : 0.85,
+      roughness: rusty ? 0.76 : 0.48,
+      metalness: rusty ? 0.28 : 0.36,
+      normalScale: rusty ? 1.05 : 0.78,
       cacheKey: `lagos_${pbrSet}_${roofColor}`,
     });
-    const overhang = 0.75;
+    const overhang = 0.82;
     const rw = w + overhang * 2;
     const rd = d + overhang * 2;
-    const ridgeH = Math.min(2.6, Math.max(1.3, Math.min(w, d) * 0.2));
+    const ridgeH = Math.min(3.1, Math.max(1.6, Math.min(w, d) * 0.24));
 
-    const shape = new THREE.Shape();
-    shape.moveTo(-rd / 2, 0);
-    shape.lineTo(0, ridgeH);
-    shape.lineTo(rd / 2, 0);
-    shape.closePath();
+    if (!rusty) {
+      // Authentic 4-sided Nigerian long-span HIPPED roof (just like real Lagos estates & duplexes!)
+      const hipGeo = new THREE.ConeGeometry(Math.SQRT1_2, ridgeH, 4);
+      hipGeo.rotateY(Math.PI / 4);
+      hipGeo.scale(rw, 1, rd);
+      hipGeo.translate(0, h + ridgeH / 2, 0);
+      const mesh = new THREE.Mesh(hipGeo, roofMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    } else {
+      const shape = new THREE.Shape();
+      shape.moveTo(-rd / 2, 0);
+      shape.lineTo(0, ridgeH);
+      shape.lineTo(rd / 2, 0);
+      shape.closePath();
 
-    const geo = new THREE.ExtrudeGeometry(shape, { depth: rw, bevelEnabled: false });
-    geo.rotateY(Math.PI / 2);
-    geo.translate(-rw / 2, h, 0);
+      const geo = new THREE.ExtrudeGeometry(shape, { depth: rw, bevelEnabled: false });
+      geo.rotateY(Math.PI / 2);
+      geo.translate(-rw / 2, h, 0);
 
-    const mesh = new THREE.Mesh(geo, roofMat);
-    mesh.castShadow = true;
-    mesh.receiveShadow = true;
-    parent.add(mesh);
+      const mesh = new THREE.Mesh(geo, roofMat);
+      mesh.castShadow = true;
+      mesh.receiveShadow = true;
+      parent.add(mesh);
+    }
 
-    const eave = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.1, 0.2, rd + 0.1), this._mats.concreteTrimMat);
+    const eave = new THREE.Mesh(new THREE.BoxGeometry(rw + 0.14, 0.24, rd + 0.14), this._mats.concreteTrimMat);
     eave.position.y = h - 0.04;
     parent.add(eave);
 
@@ -468,10 +480,13 @@ export default class WorldBuilder {
       g.add(deck);
       baseY = standH + 0.05;
     }
-    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 1.45, 9), M.tankBlackMat);
+    // Iconic Lagos Royal-Blue GeePee tanks (65%) & classic Black tanks (35%)!
+    const useBlue = Math.abs(Math.round(x * 7 + z * 13)) % 3 !== 0;
+    const tankMat = useBlue ? M.drumBlueMat : M.tankBlackMat;
+    const body = new THREE.Mesh(new THREE.CylinderGeometry(0.68, 0.72, 1.45, 9), tankMat);
     body.position.y = baseY + 0.72;
     g.add(body);
-    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 8), M.tankBlackMat);
+    const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.24, 0.26, 0.12, 8), tankMat);
     lid.position.y = baseY + 1.5;
     g.add(lid);
     g.position.set(x, y, z);
@@ -1053,6 +1068,158 @@ export default class WorldBuilder {
     this.buildingData.push({ x, z, w: w + 1.0, d: d + 1.0, h, region: 'first_class', kind: 'duplex' });
     this.buildingData.push({ x, z: z + d / 2 + 3.2, w: w + 3.6, d: 0.65, h: fWallH + 0.2, region: 'first_class', kind: 'duplex_wall' });
     return group;
+  }
+
+  /**
+   * Authentic 3-to-4-Storey Lagos Residential Block of Flats (Surulere / Ikeja / Yaba / Lekki):
+   * Warm cream, terracotta-orange, or crisp white plaster facade, recessed balcony arches,
+   * burglar-proof windows, wall-mounted AC condenser units with brackets, blue GeePee water tank,
+   * perimeter compound fence & colorful Nigerian long-span hipped metal roof!
+   */
+  _makeLagosApartmentBlock(x, z, w, d, floors, rand) {
+    const M = this._mats;
+    const group = new THREE.Group();
+    const floorH = 3.25;
+    const h = floors * floorH;
+    const wallPalette = ['#EFE2C6', '#E4975C', '#F4F3EE', '#D8BFA4', '#D7E2D9', '#A83F36'];
+    const wallColor = wallPalette[Math.floor(rand() * wallPalette.length)];
+    const roofColor = ZINC_ROOFS_CLEAN[Math.floor(rand() * ZINC_ROOFS_CLEAN.length)];
+
+    const wallMat = assets.createPBRMaterial('concrete_wall', {
+      color: wallColor, repeatX: 2, repeatY: floors, roughness: 0.78, normalScale: 0.42,
+      cacheKey: `lagos_apt_${wallColor}`,
+    });
+
+    const body = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), wallMat);
+    body.position.y = h / 2;
+    body.castShadow = true;
+    body.receiveShadow = true;
+    group.add(body);
+
+    // Projecting floor slabs, recessed balconies & wall-mounted AC condensers (NEVER on ground!)
+    for (let f = 1; f < floors; f++) {
+      const fy = f * floorH;
+      const slab = new THREE.Mesh(new THREE.BoxGeometry(w + 0.5, 0.24, d + 0.5), M.concreteTrimMat);
+      slab.position.y = fy;
+      group.add(slab);
+
+      // Front recessed balcony rail + pillars
+      const balcW = w * 0.64;
+      const rail = new THREE.Mesh(new THREE.BoxGeometry(balcW, 0.92, 0.14), M.concreteTrimMat);
+      rail.position.set(0, fy + 0.52, d / 2 + 0.45);
+      group.add(rail);
+      for (const px of [-balcW / 2, 0, balcW / 2]) {
+        const col = new THREE.Mesh(new THREE.BoxGeometry(0.24, floorH, 0.24), M.concreteTrimMat);
+        col.position.set(px, fy + floorH / 2, d / 2 + 0.45);
+        group.add(col);
+      }
+
+      // Properly wall-mounted outdoor AC condenser unit with steel bracket!
+      if (rand() < 0.75) {
+        const acSide = f % 2 === 0 ? 1 : -1;
+        const acX = acSide * (w / 2 + 0.20);
+        const acY = fy + 1.15;
+        const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.36, 0.52, 0.78), M.acWhiteMat);
+        acBox.position.set(acX, acY, d * 0.15);
+        group.add(acBox);
+        const brk = new THREE.Mesh(new THREE.BoxGeometry(0.40, 0.06, 0.68), M.ironMat);
+        brk.position.set(acX - acSide * 0.04, acY - 0.29, d * 0.15);
+        group.add(brk);
+      }
+    }
+
+    // Framed windows on all 4 facades + Ground-floor main entry door
+    this._addBuildingDoor(group, 0, 0.05, d / 2 + 0.04, 0, 'wood');
+    for (let f = 0; f < floors; f++) {
+      const fy = f * floorH + 1.65;
+      for (const zSign of [-1, 1]) {
+        const rotY = zSign > 0 ? 0 : Math.PI;
+        for (const wx of [-w * 0.30, w * 0.30]) {
+          this._addFramedWindow(group, wx, fy, zSign * (d / 2 + 0.06), rotY, 1.65, 1.45, true);
+        }
+      }
+      for (const sx of [-1, 1]) {
+        const sRot = sx > 0 ? Math.PI / 2 : -Math.PI / 2;
+        for (const wz of [-d * 0.24, d * 0.24]) {
+          this._addFramedWindow(group, sx * (w / 2 + 0.06), fy, wz, sRot, 1.5, 1.4, true);
+        }
+      }
+    }
+
+    this._addPitchedRoof(group, w, d, h, roofColor, false);
+    this._addGeePeeTank(group, w / 2 + 0.9, 0, -d / 2 + 1.2, true);
+
+    group.position.set(x, 0, z);
+    this.buildingData.push({ x, z, w: w + 0.8, d: d + 0.8, h, region: 'first_class', kind: 'apartment' });
+    return group;
+  }
+
+  /**
+   * Modern Lagos Alucobond & Glass Commercial Plaza (Lekki Phase 1 / Ikeja GRA / VI):
+   * Dark slate & white corporate facade accented with bold yellow & crimson geometric
+   * cladding panels, reflective glass bays, and green landscaped forecourt (inspired
+   * directly by modern Lagos commercial corridors!).
+   */
+  _makeLagosCommercialPlaza(cx, cz, rand) {
+    const M = this._mats;
+    const g = new THREE.Group();
+    const w = 28;
+    const d = 18;
+    const h = 15.5;
+
+    const whiteMat = assets.createPBRMaterial('concrete_wall', {
+      color: '#f2f4f7', repeatX: 3, repeatY: 2, roughness: 0.52, normalScale: 0.25, cacheKey: 'lagos_plaza_white',
+    });
+    const yellowPanelMat = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.35, metalness: 0.32 });
+    const redPanelMat    = new THREE.MeshStandardMaterial({ color: '#dc2626', roughness: 0.35, metalness: 0.32 });
+
+    // Main slate-and-white corporate mass
+    const core = new THREE.Mesh(new THREE.BoxGeometry(w, h, d), whiteMat);
+    core.position.set(0, h / 2, -4);
+    core.castShadow = true;
+    core.receiveShadow = true;
+    g.add(core);
+
+    // Dark charcoal alucobond side towers
+    for (const sx of [-w / 2 + 3.2, w / 2 - 3.2]) {
+      const wing = new THREE.Mesh(new THREE.BoxGeometry(6.6, h + 1.2, d + 0.9), M.charcoalAccentMat);
+      wing.position.set(sx, (h + 1.2) / 2, -4);
+      wing.castShadow = true;
+      g.add(wing);
+    }
+
+    // Bold modern Lagos yellow & crimson vertical alucobond accent cladding panels!
+    const yBand = new THREE.Mesh(new THREE.BoxGeometry(10.5, h - 2.4, 0.35), yellowPanelMat);
+    yBand.position.set(1.5, h / 2 + 0.4, -4 + d / 2 + 0.18);
+    g.add(yBand);
+
+    const rStripe = new THREE.Mesh(new THREE.BoxGeometry(2.6, h - 1.2, 0.42), redPanelMat);
+    rStripe.position.set(-5.6, h / 2 + 0.3, -4 + d / 2 + 0.22);
+    g.add(rStripe);
+
+    // Reflective multi-storey corporate glass curtain windows on front & sides
+    for (let f = 1; f < 4; f++) {
+      const fy = f * 3.5 + 1.2;
+      const band = new THREE.Mesh(new THREE.BoxGeometry(w - 1.6, 1.9, d + 0.5), M.towerMat);
+      band.position.set(0, fy, -4);
+      g.add(band);
+    }
+
+    // Ground-floor glass entrance canopy + forecourt parking paving
+    const canopy = new THREE.Mesh(new THREE.BoxGeometry(12, 0.35, 3.6), M.charcoalAccentMat);
+    canopy.position.set(0, 3.8, -4 + d / 2 + 1.8);
+    g.add(canopy);
+
+    const forecourtGeo = new THREE.PlaneGeometry(42, 18);
+    forecourtGeo.rotateX(-Math.PI / 2);
+    const forecourt = new THREE.Mesh(forecourtGeo, M.courtyardPaverMat);
+    forecourt.position.set(0, 0.014, 12);
+    forecourt.receiveShadow = true;
+    g.add(forecourt);
+
+    g.position.set(cx, 0, cz);
+    this.buildingData.push({ x: cx, z: cz - 4, w: w + 1.2, d: d + 1.4, h: h + 1.5, region: 'first_class', kind: 'plaza' });
+    return g;
   }
 
   /**
@@ -1710,10 +1877,12 @@ export default class WorldBuilder {
           continue;
         }
         // Reserved full 52m x 52m commercial Bank Compound plots (GTBank Ikeja HQ, Access Bank Lekki HQ, Zenith Bank VI HQ)
-        // EconomySystem builds full gated 44m x 40m Nigerian Bank Compounds with parking lots & 2-story HQ buildings here!
+        // Flush ground plane (y = 0.006m) so player feet NEVER sink inside Bank Compounds!
         if ((r === 2 && c === 4) || (r === 7 && c === 4) || (r === 9 && c === 2)) {
-          const apron = new THREE.Mesh(new THREE.BoxGeometry(blockSize, 0.08, blockSize), this._mats.courtyardPaverMat);
-          apron.position.set(cx, 0.04, cz);
+          const apronGeo = new THREE.PlaneGeometry(blockSize, blockSize);
+          apronGeo.rotateX(-Math.PI / 2);
+          const apron = new THREE.Mesh(apronGeo, this._mats.courtyardPaverMat);
+          apron.position.set(cx, 0.006, cz);
           apron.receiveShadow = true;
           this._group.add(apron);
           continue;
@@ -1754,18 +1923,42 @@ export default class WorldBuilder {
           continue;
         }
 
-        // Lekki Phase 1, Ikeja GRA, Yaba / Surulere — Modern 3D Duplexes & Mid-Rise Plazas!
+        // Lekki Phase 1, Ikeja GRA, Yaba / Surulere — Dense Real-Lagos Duplexes, Blocks of Flats & Alucobond Plazas!
         if (reg.tierId === 'first_class') {
-          if ((r + c) % 4 === 0) {
-            const w = 16 + rand() * 4;
-            const d = 16 + rand() * 4;
-            const floors = 6 + Math.floor(rand() * 4);
+          if ((r + c) % 5 === 0) {
+            const w = 17 + rand() * 4;
+            const d = 17 + rand() * 4;
+            const floors = 7 + Math.floor(rand() * 5);
             this._group.add(this._makeFirstClassGlassTower(cx, cz, w, d, floors));
+          } else if ((r + c) % 5 === 3) {
+            this._group.add(this._makeLagosCommercialPlaza(cx, cz, rand));
           } else {
-            for (const dx of [-11.5, 11.5]) {
-              const w = 13 + rand() * 2.5;
-              const d = 14 + rand() * 2.5;
-              this._group.add(this._makeFirstClassDuplex(cx + dx, cz - 2, w, d, rand));
+            // Keep Buka / Shop / Player House spots 100% clear!
+            const reservedSpots = [
+              [-80, -58], [-56, 146], [-56, -78], [-282, 112],
+              [-58, -84], [-108, 128], [-200, 212],
+            ];
+            // Dense 2x2 real-Lagos residential block: vibrant colorful hipped roofs + 3-4 storey blocks of flats!
+            const quadSlots = [
+              [-11.8, -11.4],
+              [ 11.8, -11.4],
+              [-11.8,  10.2],
+              [ 11.8,  10.2],
+            ];
+            for (let qi = 0; qi < quadSlots.length; qi++) {
+              const [qx, qz] = quadSlots[qi];
+              const bx = cx + qx, bz = cz + qz;
+              if (reservedSpots.some(([rx, rz]) => Math.hypot(bx - rx, bz - rz) < 13.5)) continue;
+              if (qi < 2 && rand() < 0.65) {
+                const aw = 14.5 + rand() * 2.5;
+                const ad = 12.5 + rand() * 2.2;
+                const fl = 3 + Math.floor(rand() * 2);
+                this._group.add(this._makeLagosApartmentBlock(bx, bz, aw, ad, fl, rand));
+              } else {
+                const w = 12.5 + rand() * 2.4;
+                const d = 11.8 + rand() * 2.2;
+                this._group.add(this._makeFirstClassDuplex(bx, bz, w, d, rand));
+              }
             }
           }
           continue;
