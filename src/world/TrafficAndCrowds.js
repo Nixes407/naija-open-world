@@ -109,6 +109,7 @@ export default class TrafficAndCrowds {
     this._npcPool = [];
     this._npcReady = false;
     this._poolSyncTimer = 0;
+    this._obstacles = [];
     this._elapsed = 0;
     this._chatterEl = null;
     this._chatterTimer = 0;
@@ -122,19 +123,22 @@ export default class TrafficAndCrowds {
     el.id = 'lagos-street-vibe';
     Object.assign(el.style, {
       position: 'fixed',
-      left: '14px',
-      bottom: '84px',
+      left: '50%',
+      top: '18px',
+      transform: 'translateX(-50%)',
       zIndex: '1700',
-      maxWidth: 'min(340px, 78vw)',
-      padding: '8px 12px',
-      borderRadius: '10px',
-      border: '1px solid rgba(255, 215, 0, 0.4)',
-      background: 'rgba(10, 14, 24, 0.82)',
+      maxWidth: 'min(380px, 68vw)',
+      padding: '6px 14px',
+      borderRadius: '4px',
+      borderLeft: '3px solid #FFD700',
+      background: 'rgba(8, 12, 20, 0.78)',
       color: '#f8fafc',
       fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '12px',
+      fontSize: '11.5px',
+      fontWeight: '600',
+      letterSpacing: '0.02em',
       lineHeight: '1.35',
-      boxShadow: '0 6px 20px rgba(0,0,0,0.45)',
+      boxShadow: '0 4px 16px rgba(0,0,0,0.45)',
       pointerEvents: 'none',
       opacity: '0',
       transition: 'opacity 0.35s ease',
@@ -256,6 +260,8 @@ export default class TrafficAndCrowds {
         if (walkAction) {
           walkAction.timeScale = 0.88 + (i % 4) * 0.09;
           walkAction.play();
+          // Prime bone pose immediately so ZERO NPCs ever show a single T-pose frame!
+          mixer.update(0.15 + i * 0.23);
         }
 
         wrapper.visible = false;
@@ -322,6 +328,75 @@ export default class TrafficAndCrowds {
     }
   }
 
+  /**
+   * Register exact static AABB colliders (buildings, duplex walls, Bank Compounds,
+   * Bukas, billboards, poles) so NO pedestrian ever spawns in or walks through a wall!
+   */
+  setObstacles(solidBoxes = []) {
+    this._obstacles = solidBoxes;
+    // Re-validate existing anchors immediately against real building & compound walls!
+    const valid = [];
+    for (const a of this._pedAnchors) {
+      if (!this._hitsObstacle(a.x, a.z, 0.95)) {
+        valid.push(a);
+        continue;
+      }
+      // Relocate cleanly onto the nearest unobstructed sidewalk point within 18m
+      const fixed = this._findClearSidewalkPoint(a.x, a.z);
+      if (fixed) {
+        a.baseX = fixed.x;
+        a.baseZ = fixed.z;
+        a.x = fixed.x;
+        a.z = fixed.z;
+        a.dirX = fixed.dirX;
+        a.dirZ = fixed.dirZ;
+        a.yaw = Math.atan2(a.dirX, a.dirZ);
+        valid.push(a);
+      }
+    }
+    this._pedAnchors = valid;
+  }
+
+  _hitsObstacle(x, z, radius = 0.68) {
+    const obs = this._obstacles;
+    for (let i = 0; i < obs.length; i++) {
+      const b = obs[i];
+      const dx = x - b.cx;
+      const dz = z - b.cz;
+      const maxR = b.hw + b.hd + radius + 0.4;
+      if (Math.abs(dx) > maxR || Math.abs(dz) > maxR) continue;
+      const lx = b.rotY ? dx * b.cos - dz * b.sin : dx;
+      const lz = b.rotY ? dx * b.sin + dz * b.cos : dz;
+      if (Math.abs(lx) < b.hw + radius && Math.abs(lz) < b.hd + radius) return true;
+    }
+    return false;
+  }
+
+  _findClearSidewalkPoint(cx, cz) {
+    // Snap cleanly onto the nearest 68m Lagos street sidewalk strip (±8.4m off road center!)
+    const step = 68;
+    const nearRoadX = Math.round(cx / step) * step;
+    const nearRoadZ = Math.round(cz / step) * step;
+    const candidates = [
+      { x: nearRoadX + 8.4, z: cz, dirX: 0, dirZ: 1 },
+      { x: nearRoadX - 8.4, z: cz, dirX: 0, dirZ: -1 },
+      { x: cx, z: nearRoadZ + 8.4, dirX: 1, dirZ: 0 },
+      { x: cx, z: nearRoadZ - 8.4, dirX: -1, dirZ: 0 },
+    ];
+    for (const c of candidates) {
+      for (let shift = 0; shift <= 18; shift += 3) {
+        for (const sgn of shift === 0 ? [1] : [1, -1]) {
+          const tx = c.x + c.dirX * shift * sgn;
+          const tz = c.z + c.dirZ * shift * sgn;
+          if (!this._hitsObstacle(tx, tz, 0.95)) {
+            return { x: tx, z: tz, dirX: c.dirX, dirZ: c.dirZ };
+          }
+        }
+      }
+    }
+    return null;
+  }
+
   build() {
     const rand = mulberry32(0x1A6057AF);
     let vehIdx = 0;
@@ -359,27 +434,34 @@ export default class TrafficAndCrowds {
       this._lanes.push({ lane, cars: laneCars });
     }
 
-    // ── 2. Generate 88 Real Lagos Sidewalk & Market Pedestrian Anchors ───
-    //    (Served live by our 14 genuine rigged Quaternius 3D human NPCs!)
+    // ── 2. Generate 88 Real Lagos SIDEWALK Pedestrian Routes ────────────
+    //    Aligned cleanly along the ±8.4m sidewalk corridors of the 68m road grid
+    //    (NEVER spawning inside building interiors!).
+    const step = 68;
     for (const zone of MARKET_ZONES) {
+      const roadX = Math.round(zone.cx / step) * step;
+      const roadZ = Math.round(zone.cz / step) * step;
       for (let i = 0; i < zone.count; i++) {
-        const angle = rand() * Math.PI * 2;
-        const dist = 7 + rand() * zone.radius;
-        const bx = zone.cx + Math.cos(angle) * dist;
-        const bz = zone.cz + Math.sin(angle) * dist;
+        const alongZ = i % 2 === 0;
+        const side = (i % 4 < 2) ? 1 : -1;
+        const offsetAlong = (rand() - 0.5) * zone.radius * 1.4;
+        const bx = alongZ ? (roadX + side * 8.4) : (zone.cx + offsetAlong);
+        const bz = alongZ ? (zone.cz + offsetAlong) : (roadZ + side * 8.4);
         const isLastma = (zone.kind === 'corporate' && i === 0) || (zone.kind === 'goslow' && i === 0);
-        const walkAngle = rand() * Math.PI * 2;
+        const dirSign = rand() < 0.5 ? 1 : -1;
+        const dirX = alongZ ? 0 : dirSign;
+        const dirZ = alongZ ? dirSign : 0;
 
         this._pedAnchors.push({
           baseX: bx,
           baseZ: bz,
           x: bx,
           z: bz,
-          dirX: Math.cos(walkAngle),
-          dirZ: Math.sin(walkAngle),
-          yaw: Math.atan2(Math.cos(walkAngle), Math.sin(walkAngle)),
-          range: isLastma ? 0.4 : (7 + rand() * 14),
-          speed: isLastma ? 0.3 : (1.1 + rand() * 0.8),
+          dirX,
+          dirZ,
+          yaw: Math.atan2(dirX, dirZ),
+          range: isLastma ? 0.5 : (10 + rand() * 14),
+          speed: isLastma ? 0.0 : (1.15 + rand() * 0.75),
           phase: rand() * Math.PI * 2,
           isLastma,
         });
@@ -513,12 +595,26 @@ export default class TrafficAndCrowds {
         if (!a) continue;
 
         if (!a.isLastma) {
-          const freq = a.speed / Math.max(2, a.range);
-          const wave = Math.sin(this._elapsed * freq + a.phase);
-          const dirSign = Math.cos(this._elapsed * freq + a.phase) >= 0 ? 1 : -1;
-          a.x = a.baseX + a.dirX * wave * a.range;
-          a.z = a.baseZ + a.dirZ * wave * a.range;
-          a.yaw = Math.atan2(a.dirX * dirSign, a.dirZ * dirSign);
+          const stepDist = a.speed * safeDt;
+          const nx = a.x + a.dirX * stepDist;
+          const nz = a.z + a.dirZ * stepDist;
+          const distFromBase = Math.hypot(nx - a.baseX, nz - a.baseZ);
+
+          // Real-time collision lookahead: NEVER step into ANY building, fence, Bank wall, Buka or pole!
+          if (distFromBase > a.range || this._hitsObstacle(nx, nz, 0.72)) {
+            a.dirX = -a.dirX;
+            a.dirZ = -a.dirZ;
+            const revX = a.x + a.dirX * stepDist;
+            const revZ = a.z + a.dirZ * stepDist;
+            if (!this._hitsObstacle(revX, revZ, 0.65)) {
+              a.x = revX;
+              a.z = revZ;
+            }
+          } else {
+            a.x = nx;
+            a.z = nz;
+          }
+          a.yaw = Math.atan2(a.dirX, a.dirZ);
         } else {
           a.yaw = Math.atan2(playerPos.x - a.baseX, playerPos.z - a.baseZ);
         }

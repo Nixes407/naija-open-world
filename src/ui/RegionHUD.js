@@ -235,7 +235,7 @@ export default class RegionHUD {
     this._gateModal = gateModal;
 
     window.addEventListener('keydown', (e) => {
-      if (e.code === 'KeyM') this.toggleModal();
+      if (e.code === 'KeyT') this.toggleModal();
       if (e.code === 'Escape') {
         if (this._modalOpen) this.closeModal();
         if (this._gateModalOpen) this.closeGateModal();

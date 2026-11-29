@@ -120,16 +120,68 @@ const SKY_FRAGMENT_SHADER = /* glsl */ `
 
 export class Renderer {
   /**
+   * Async factory that boots **Native WebGPU (`three/webgpu`)** automatically on
+   * modern Chrome/Edge/Android/iOS/Safari browsers, falling back seamlessly to
+   * WebGL2 on older browsers or headless environments.
+   *
    * @param {HTMLCanvasElement} canvas
+   * @returns {Promise<Renderer>}
    */
-  constructor(canvas) {
+  static async create(canvas) {
+    const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    const forceWebGL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('webgl');
+
+    if (!forceWebGL && typeof navigator !== 'undefined' && navigator.gpu) {
+      try {
+        const adapter = await Promise.race([
+          navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }),
+          new Promise((resolve) => setTimeout(() => resolve(null), 2200)),
+        ]);
+        if (adapter) {
+          const { WebGPURenderer } = await import('three/webgpu');
+          const gpuRenderer = new WebGPURenderer({
+            canvas,
+            antialias: !isMobile,
+            powerPreference: 'high-performance',
+            alpha: false,
+          });
+          await gpuRenderer.init();
+          if (gpuRenderer.backend?.isWebGPUBackend) {
+            console.info('[NaijaOpenWorld] Native WebGPU Renderer initialized!');
+            return new Renderer(canvas, { externalRenderer: gpuRenderer, isWebGPU: true });
+          }
+          gpuRenderer.dispose?.();
+        }
+      } catch (err) {
+        console.warn('[NaijaOpenWorld] WebGPU init fallback to WebGL2:', err?.message || err);
+      }
+      // If a partial WebGPU context touched the canvas, swap in a fresh canvas for WebGL2
+      if (canvas.parentElement) {
+        const fresh = document.createElement('canvas');
+        fresh.id = canvas.id || 'game-canvas';
+        fresh.className = canvas.className;
+        canvas.parentElement.replaceChild(fresh, canvas);
+        canvas = fresh;
+      }
+    }
+
+    return new Renderer(canvas, { externalRenderer: null, isWebGPU: false });
+  }
+
+  /**
+   * @param {HTMLCanvasElement} canvas
+   * @param {{ externalRenderer?: any, isWebGPU?: boolean }} [opts]
+   */
+  constructor(canvas, opts = {}) {
     this.canvas = canvas;
     canvas.id = 'game-canvas';
 
     this.isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
+    this.isWebGPU = Boolean(opts.isWebGPU && opts.externalRenderer);
+    this.backendName = this.isWebGPU ? 'WebGPU' : 'WebGL2';
 
-    /* ----------------------------- WebGL renderer ----------------------------- */
-    this.webgl = new THREE.WebGLRenderer({
+    /* ---------------------- Native WebGPU / WebGL2 renderer ------------------- */
+    this.webgl = opts.externalRenderer || new THREE.WebGLRenderer({
       canvas,
       antialias: !this.isMobile,
       powerPreference: 'high-performance',
@@ -143,21 +195,24 @@ export class Renderer {
     this.webgl.shadowMap.enabled = true;
     this.webgl.shadowMap.type = this.isMobile ? THREE.PCFShadowMap : THREE.PCFSoftShadowMap;
     this.webgl.outputColorSpace = THREE.SRGBColorSpace;
-    // ACES Filmic tone mapping + PC-GTA V sunlit daylight exposure gives PBR asphalt,
-    // architectural facades, glass towers, billboards, and Danfo paint crisp real-world pop.
+    // ACES Filmic tone mapping + sunlit daylight exposure gives PBR asphalt,
+    // architectural facades, glass towers, video billboards, and Danfo paint crisp pop.
     this.webgl.toneMapping = THREE.ACESFilmicToneMapping;
-    this.webgl.toneMappingExposure = 1.24;
+    this.webgl.toneMappingExposure = 1.26;
 
     /* --------------------------------- Scene --------------------------------- */
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.Fog(COLORS.daySkyHorizon, this.isMobile ? 120 : 155, this.isMobile ? 440 : 680);
 
-    // Real Poly Haven 360° Sky IBL Environment (gives glass skyscrapers, luxury
-    // marble villas, cars & metal shutters crisp sky/cloud reflections!)
-    this._pmrem = new THREE.PMREMGenerator(this.webgl);
-    this._pmrem.compileEquirectangularShader();
-    this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
-    this.scene.environment = this._envRT.texture;
+    // Real Poly Haven 360° Sky IBL Environment (WebGL2 uses PMREM; WebGPU binds equirectangular directly!)
+    this._pmrem = null;
+    this._envRT = null;
+    if (!this.isWebGPU) {
+      this._pmrem = new THREE.PMREMGenerator(this.webgl);
+      this._pmrem.compileEquirectangularShader();
+      this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
+      this.scene.environment = this._envRT.texture;
+    }
     this.scene.environmentIntensity = this.isMobile ? 0.85 : 1.18;
 
     /* --------------------------------- Camera -------------------------------- */
@@ -169,6 +224,7 @@ export class Renderer {
     const blankTex = new THREE.DataTexture(new Uint8Array([135, 206, 235, 255]), 1, 1);
     blankTex.needsUpdate = true;
 
+    this._skyTextures = { day: null, sunset: null, night: null };
     this.skyUniforms = {
       uTopColor: { value: new THREE.Color(COLORS.nightSkyTop) },
       uHorizonColor: { value: new THREE.Color(COLORS.nightSkyHorizon) },
@@ -188,14 +244,21 @@ export class Renderer {
     this._loadPolyHavenSkies();
 
     const skyGeometry = new THREE.SphereGeometry(1800, 32, 20);
-    const skyMaterial = new THREE.ShaderMaterial({
-      uniforms: this.skyUniforms,
-      vertexShader: SKY_VERTEX_SHADER,
-      fragmentShader: SKY_FRAGMENT_SHADER,
-      side: THREE.BackSide,
-      depthWrite: false,
-      fog: false,
-    });
+    const skyMaterial = this.isWebGPU
+      ? new THREE.MeshBasicMaterial({
+          color: COLORS.daySkyTop,
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+        })
+      : new THREE.ShaderMaterial({
+          uniforms: this.skyUniforms,
+          vertexShader: SKY_VERTEX_SHADER,
+          fragmentShader: SKY_FRAGMENT_SHADER,
+          side: THREE.BackSide,
+          depthWrite: false,
+          fog: false,
+        });
 
     this.sky = new THREE.Mesh(skyGeometry, skyMaterial);
     this.sky.name = 'Sky';
@@ -258,29 +321,40 @@ export class Renderer {
   _loadPolyHavenSkies() {
     const loader = new THREE.TextureLoader();
     let loaded = 0;
-    const onTex = (uniformKey, url, applyEnv = false) => {
+    const onTex = (uniformKey, slotKey, url, applyEnv = false) => {
       loader.load(url, (tex) => {
         tex.colorSpace = THREE.SRGBColorSpace;
         tex.mapping = THREE.EquirectangularReflectionMapping;
         tex.wrapS = THREE.RepeatWrapping;
         tex.wrapT = THREE.ClampToEdgeWrapping;
         this.skyUniforms[uniformKey].value = tex;
+        this._skyTextures[slotKey] = tex;
         loaded++;
-        if (applyEnv && this._pmrem) {
-          const prevRT = this._envRT;
-          this._envRT = this._pmrem.fromEquirectangular(tex);
-          this.scene.environment = this._envRT.texture;
-          this.scene.environmentIntensity = this.isMobile ? 0.65 : 0.95;
-          prevRT?.dispose();
+        if (applyEnv) {
+          if (this.isWebGPU) {
+            this.scene.environment = tex;
+            this.scene.environmentIntensity = this.isMobile ? 0.72 : 1.05;
+            if (this.sky?.material?.isMeshBasicMaterial) {
+              this.sky.material.map = tex;
+              this.sky.material.color.setHex(0xffffff);
+              this.sky.material.needsUpdate = true;
+            }
+          } else if (this._pmrem) {
+            const prevRT = this._envRT;
+            this._envRT = this._pmrem.fromEquirectangular(tex);
+            this.scene.environment = this._envRT.texture;
+            this.scene.environmentIntensity = this.isMobile ? 0.65 : 0.95;
+            prevRT?.dispose();
+          }
         }
         if (loaded >= 3) {
           this.skyUniforms.uHasSkyTex.value = 1;
         }
       });
     };
-    onTex('uDaySky',    '/assets/sky/lagos_day.jpg',    true);
-    onTex('uSunsetSky', '/assets/sky/lagos_sunset.jpg', false);
-    onTex('uNightSky',  '/assets/sky/lagos_night.jpg',  false);
+    onTex('uDaySky',    'day',    '/assets/sky/lagos_day.jpg',    true);
+    onTex('uSunsetSky', 'sunset', '/assets/sky/lagos_sunset.jpg', false);
+    onTex('uNightSky',  'night',  '/assets/sky/lagos_night.jpg',  false);
   }
 
   /**
@@ -524,8 +598,27 @@ export class Renderer {
     this.skyUniforms.uNightness.value = env.nightness;
     this.scene.environmentIntensity = (this.isMobile ? 0.88 : 1.22) * (0.34 + 0.66 * (1 - env.nightness));
 
+    // WebGPU sky dome texture switching (Day / Sunset / Night) without GLSL ShaderMaterial
+    if (this.isWebGPU && this.sky?.material?.isMeshBasicMaterial) {
+      const targetTex = env.nightness > 0.62
+        ? this._skyTextures.night
+        : (twilight > 0.35 ? this._skyTextures.sunset : this._skyTextures.day);
+      if (targetTex && this.sky.material.map !== targetTex) {
+        this.sky.material.map = targetTex;
+        this.sky.material.color.setHex(0xffffff);
+        this.sky.material.needsUpdate = true;
+      } else if (!targetTex) {
+        this.sky.material.color.copy(this._topColor);
+      }
+    }
+
     /* ------------------------------- Sky follows ------------------------------ */
     this.sky.position.copy(focus);
+  }
+
+  getDrawCalls() {
+    const info = this.webgl?.info?.render;
+    return info ? (info.drawCalls ?? info.calls ?? 0) : 0;
   }
 
   /* ------------------------------------------------------------------------ */

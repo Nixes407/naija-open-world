@@ -357,6 +357,8 @@ export default class AmbientDetails {
       gridRows  = LAGOS_MAP_CONFIG.gridRows,
       blockSize = LAGOS_MAP_CONFIG.blockSize,
       roadWidth = LAGOS_MAP_CONFIG.roadWidth,
+      excludeZones = [],
+      buildingData = [],
     } = options;
 
     this._initMaterials();
@@ -369,9 +371,27 @@ export default class AmbientDetails {
     const palmTransforms  = [];
     const shadeTransforms = [];
 
+    const isTreeClear = (tx, tz) => {
+      // Never overlap any billboard, gantry, Buka, or keep-out zone!
+      for (let i = 0; i < excludeZones.length; i++) {
+        const z = excludeZones[i];
+        if (Math.hypot(tx - z.x, tz - z.z) < (z.r || 8.5)) return false;
+      }
+      // Never grow through a building wall!
+      for (let i = 0; i < buildingData.length; i++) {
+        const b = buildingData[i];
+        if (Math.abs(tx - b.x) < (b.w || 6) / 2 + 1.6 && Math.abs(tz - b.z) < (b.d || 6) / 2 + 1.6) {
+          return false;
+        }
+      }
+      return true;
+    };
+
     // 1. Region-Authentic Tropical Vegetation (4 draw calls total!)
     for (let r = 0; r < gridRows; r++) {
       for (let c = 0; c < gridCols; c++) {
+        // Reserve full 52m x 52m Bank Compound plots cleanly!
+        if ((r === 2 && c === 4) || (r === 7 && c === 4) || (r === 9 && c === 2)) continue;
         const cx = offX + c * step;
         const cz = offZ + r * step;
         const reg = getRegionForCell(r, c, gridRows, gridCols);
@@ -422,8 +442,12 @@ export default class AmbientDetails {
       });
     }
 
-    this._buildInstancedPalms(palmTransforms);
-    this._buildInstancedShadeTrees(shadeTransforms);
+    const cleanPalms = palmTransforms.filter((t) => isTreeClear(t.x, t.z));
+    const cleanShade = shadeTransforms.filter((t) => isTreeClear(t.x, t.z));
+    this.treePositions = [...cleanPalms, ...cleanShade].map((t) => ({ x: t.x, z: t.z }));
+
+    this._buildInstancedPalms(cleanPalms);
+    this._buildInstancedShadeTrees(cleanShade);
 
     // 2. Hero Vehicles inside Oshodi Motor Park (Ghetto r=4, c=7)
     const parkX = offX + 7 * step;

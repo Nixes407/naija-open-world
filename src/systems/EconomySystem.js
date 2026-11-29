@@ -16,10 +16,10 @@ export const LAGOS_ECONOMY_SPOTS = [
   { id: 'buka_yaba',   kind: 'food', name: 'Yaba Jollof & Suya Spot',       x:  -80, z:  -58, color: '#d84315', badge: 'JOLLOF & SUYA' },
   { id: 'buka_lekki',  kind: 'food', name: 'Lekki Grill & Chapman Lounge',  x:  -56, z:  146, color: '#ad1457', badge: 'LEKKI GRILL' },
 
-  // Full Fenced Nigerian Bank Branch Compounds with Recessed 24/7 ATM Galleries!
-  { id: 'atm_ikeja',   kind: 'atm',  bankBrand: 'GTBank',      name: 'GTBank Branch & ATM Gallery (Ikeja)',      x:  -82, z: -260, color: '#dd4f05', accent: '#ffffff', badge: 'GTBANK COMPOUND' },
-  { id: 'atm_lekki',   kind: 'atm',  bankBrand: 'Access Bank', name: 'Access Bank Branch & ATM Gallery (Lekki)', x:  -82, z:  124, color: '#0a3b7a', accent: '#ff7a00', badge: 'ACCESS BANK COMPOUND' },
-  { id: 'atm_vi',      kind: 'atm',  bankBrand: 'GTBank VI',   name: 'GTBank Executive Branch & ATMs (VI)',      x: -218, z:  216, color: '#dd4f05', accent: '#ffffff', badge: 'GTBANK VI COMPOUND' },
+  // Full Dedicated 44m x 40m Gated Nigerian Bank HQ Compounds (set deep back on full 52m commercial blocks!)
+  { id: 'atm_ikeja',   kind: 'atm',  bankBrand: 'GTBank',      name: 'GTBank Ikeja HQ Compound & ATMs',      x: -102, z: -238, interactX: -94,  interactZ: -242, color: '#dd4f05', accent: '#ffffff', badge: 'GTBANK HQ COMPOUND' },
+  { id: 'atm_lekki',   kind: 'atm',  bankBrand: 'Access Bank', name: 'Access Bank Lekki HQ Compound & ATMs', x: -102, z:  102, interactX: -94,  interactZ:   98, color: '#0a3b7a', accent: '#ff7a00', badge: 'ACCESS BANK HQ' },
+  { id: 'atm_vi',      kind: 'atm',  bankBrand: 'Zenith Bank', name: 'Zenith Bank VI HQ Compound & ATMs',    x: -238, z:  238, interactX: -230, interactZ:  234, color: '#b71c1c', accent: '#ffffff', badge: 'ZENITH BANK VI HQ' },
 
   // Lagos Retail & Education Shops
   { id: 'shop_yaba',   kind: 'shop', name: 'Yaba Tech Hub & Bookstore',     x:  -56, z:  -78, color: '#00695c', badge: 'YABA TECH SHOP' },
@@ -101,98 +101,236 @@ export default class EconomySystem {
 
       if (s.kind === 'atm') {
         // ===================================================================
-        // FULL 3D FENCED NIGERIAN BANK BRANCH COMPOUND + RECESSED ATM GALLERY
+        // GRAND 44m x 40m GATED NIGERIAN BANK HQ COMPOUND (FULL COMMERCIAL PLOT!)
+        // Set deep back from the road with drive-in customer parking lot,
+        // security gatehouse, 2-story banking hall, 4-ATM gallery & Mikano gen!
         // ===================================================================
-        // 1. Paved compound courtyard floor (10.6m x 8.8m)
-        const floor = new THREE.Mesh(new THREE.BoxGeometry(10.6, 0.14, 8.8), tileMat);
-        floor.position.set(0, 0.07, -0.4);
-        floor.receiveShadow = true;
-        g.add(floor);
+        const asphaltMat = new THREE.MeshStandardMaterial({ color: '#333840', roughness: 0.88 });
+        const lineMat    = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.65 });
+        const hedgeMat   = new THREE.MeshStandardMaterial({ color: '#2e6b34', roughness: 0.90 });
+        const mikanoMat  = new THREE.MeshStandardMaterial({ color: '#1b5e20', roughness: 0.45, metalness: 0.35 });
+        const carCols    = ['#1e293b', '#b91c1c', '#e2e8f0', '#1d4ed8'];
 
-        // 2. Perimeter concrete compound wall with wide front pedestrian entrance!
-        const backWall = new THREE.Mesh(new THREE.BoxGeometry(10.6, 1.5, 0.28), concreteMat);
-        backWall.position.set(0, 0.75, -4.7);
+        // 1. Huge Compound Paved Lot (44m wide x 40m deep) + Driveway Apron to Road!
+        const compoundFloor = new THREE.Mesh(new THREE.BoxGeometry(44, 0.14, 40), tileMat);
+        compoundFloor.position.set(0, 0.07, 0);
+        compoundFloor.receiveShadow = true;
+        g.add(compoundFloor);
+
+        // Asphalt Customer Car Park & Drive Lane inside Compound
+        const parkingLot = new THREE.Mesh(new THREE.BoxGeometry(36, 0.04, 17), asphaltMat);
+        parkingLot.position.set(0, 0.16, 10.5);
+        parkingLot.receiveShadow = true;
+        g.add(parkingLot);
+
+        // Driveway Apron connecting wide open front gate smoothly to the street
+        const apron = new THREE.Mesh(new THREE.BoxGeometry(11.0, 0.06, 6.2), asphaltMat);
+        apron.position.set(0, 0.13, 22.8);
+        apron.receiveShadow = true;
+        g.add(apron);
+
+        // Crisp Painted Customer Parking Bays (Left & Right rows!)
+        for (const side of [-1, 1]) {
+          for (let b = 0; b < 4; b++) {
+            const bx = side * (6.2 + b * 3.1);
+            const stripe = new THREE.Mesh(new THREE.BoxGeometry(0.14, 0.02, 5.2), lineMat);
+            stripe.position.set(bx, 0.19, 13.5);
+            g.add(stripe);
+          }
+        }
+
+        // Parked Customer Sedans inside the Bank Compound Parking Lot
+        const parkedSpots = [
+          { x: -10.8, z: 13.5, col: carCols[0] },
+          { x: -13.9, z: 13.5, col: carCols[2] },
+          { x:  10.8, z: 13.5, col: carCols[1] },
+        ];
+        for (const pc of parkedSpots) {
+          const carMat = new THREE.MeshStandardMaterial({ color: pc.col, roughness: 0.28, metalness: 0.65 });
+          const chassis = new THREE.Mesh(new THREE.BoxGeometry(1.9, 0.72, 4.3), carMat);
+          chassis.position.set(pc.x, 0.66, pc.z);
+          g.add(chassis);
+          const cabin = new THREE.Mesh(new THREE.BoxGeometry(1.68, 0.62, 2.2), glassMat);
+          cabin.position.set(pc.x, 1.28, pc.z - 0.1);
+          g.add(cabin);
+          for (const wx of [-0.95, 0.95]) {
+            for (const wz of [-1.35, 1.35]) {
+              const wh = new THREE.Mesh(new THREE.CylinderGeometry(0.32, 0.32, 0.22, 8), metalMat);
+              wh.rotation.z = Math.PI / 2;
+              wh.position.set(pc.x + wx, 0.36, pc.z + wz);
+              g.add(wh);
+            }
+          }
+          this.colliders.push({ x: s.x + pc.x, z: s.z + pc.z, w: 2.1, d: 4.5, h: 1.5, rotY: 0, kind: 'bank_parked_car' });
+        }
+
+        // 2. High 2.6m Perimeter Security Walls + Coping Cap + Electric Fence Stanchions!
+        const wallH = 2.6;
+        const backWall = new THREE.Mesh(new THREE.BoxGeometry(44, wallH, 0.42), concreteMat);
+        backWall.position.set(0, wallH / 2, -19.8);
         g.add(backWall);
-        for (const sx of [-5.2, 5.2]) {
-          const sideWall = new THREE.Mesh(new THREE.BoxGeometry(0.28, 1.4, 8.8), concreteMat);
-          sideWall.position.set(sx, 0.7, -0.4);
-          g.add(sideWall);
-          // Compound gate pillar
-          const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.55, 2.0, 0.55), brandMat);
-          pillar.position.set(sx > 0 ? 2.4 : -2.4, 1.0, 3.9);
+        const backCap = new THREE.Mesh(new THREE.BoxGeometry(44.2, 0.16, 0.56), brandMat);
+        backCap.position.set(0, wallH + 0.08, -19.8);
+        g.add(backCap);
+
+        for (const sx of [-21.8, 21.8]) {
+          const sw = new THREE.Mesh(new THREE.BoxGeometry(0.42, wallH, 40), concreteMat);
+          sw.position.set(sx, wallH / 2, 0);
+          g.add(sw);
+          const sc = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.16, 40.2), brandMat);
+          sc.position.set(sx, wallH + 0.08, 0);
+          g.add(sc);
+        }
+
+        // Front Perimeter Wall with WIDE 10m Open Drive-In/Walk-In Gate (x = -5..+5)
+        for (const side of [-1, 1]) {
+          const fw = new THREE.Mesh(new THREE.BoxGeometry(16.8, wallH, 0.42), concreteMat);
+          fw.position.set(side * 13.4, wallH / 2, 19.8);
+          g.add(fw);
+          const fc = new THREE.Mesh(new THREE.BoxGeometry(17.0, 0.16, 0.56), brandMat);
+          fc.position.set(side * 13.4, wallH + 0.08, 19.8);
+          g.add(fc);
+          // Grand Branded Entrance Gate Pillars
+          const pillar = new THREE.Mesh(new THREE.BoxGeometry(1.1, 3.8, 1.1), brandMat);
+          pillar.position.set(side * 5.2, 1.9, 19.8);
           g.add(pillar);
         }
-        // Front compound fence wings flanking entrance opening
-        for (const sx of [-3.8, 3.8]) {
-          const fw = new THREE.Mesh(new THREE.BoxGeometry(2.6, 1.25, 0.28), concreteMat);
-          fw.position.set(sx, 0.62, 3.9);
-          g.add(fw);
+
+        // Entrance Overhead Branded Gate Archway Sign ("GTBank · WELCOME")
+        const gateTex = assets.createSignBoardTexture(
+          s.bankBrand || 'GTBank',
+          'CUSTOMER COMPOUND · 24/7 ATM ACCESS',
+          s.color,
+          '#FFFFFF',
+          '#FFD700'
+        );
+        const gateArch = new THREE.Mesh(
+          new THREE.BoxGeometry(11.4, 1.15, 0.34),
+          new THREE.MeshStandardMaterial({ map: gateTex, emissiveMap: gateTex, emissive: '#ffffff', emissiveIntensity: 0.38, roughness: 0.3 })
+        );
+        gateArch.position.set(0, 4.35, 19.8);
+        g.add(gateArch);
+
+        // Manned Compound Security Gatehouse inside left of Entrance Gate
+        const gateHouse = new THREE.Mesh(new THREE.BoxGeometry(3.4, 2.9, 2.8), wallMat);
+        gateHouse.position.set(-7.6, 1.45, 17.5);
+        g.add(gateHouse);
+        const ghRoof = new THREE.Mesh(new THREE.BoxGeometry(3.8, 0.32, 3.2), brandMat);
+        ghRoof.position.set(-7.6, 3.05, 17.5);
+        g.add(ghRoof);
+        const ghWin = new THREE.Mesh(new THREE.BoxGeometry(1.8, 1.1, 0.12), glassMat);
+        ghWin.position.set(-5.9, 1.85, 17.5);
+        ghWin.rotation.y = Math.PI / 2;
+        g.add(ghWin);
+
+        // Landscaped Green Compound Hedges flanking driveway & building
+        for (const hx of [-18.5, 18.5]) {
+          const hedge = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.85, 18), hedgeMat);
+          hedge.position.set(hx, 0.55, 6);
+          g.add(hedge);
         }
 
-        // 3. Main Nigerian Bank Branch Building (seated cleanly inside compound)
-        const bankBody = new THREE.Mesh(new THREE.BoxGeometry(8.6, 4.4, 4.2), wallMat);
-        bankBody.position.set(0, 2.2, -2.1);
+        // 3. GRAND 2-STORY NIGERIAN BANK HEADQUARTERS BUILDING (Set 28m back from front street!)
+        const bankW = 20.5;
+        const bankH = 8.4;
+        const bankD = 10.6;
+        const bankZ = -10.0;
+        const bankBody = new THREE.Mesh(new THREE.BoxGeometry(bankW, bankH, bankD), wallMat);
+        bankBody.position.set(0, bankH / 2 + 0.1, bankZ);
         g.add(bankBody);
 
-        // Bold Brand Fascia Crown (GTBank Orange / Access Bank Blue)
-        const fascia = new THREE.Mesh(new THREE.BoxGeometry(9.0, 1.05, 4.6), brandMat);
-        fascia.position.set(0, 4.75, -2.0);
+        // Corporate Brand Roof Fascia Crown
+        const fascia = new THREE.Mesh(new THREE.BoxGeometry(bankW + 0.9, 1.45, bankD + 0.8), brandMat);
+        fascia.position.set(0, bankH + 0.8, bankZ);
         g.add(fascia);
 
-        // Tinted Glass Banking-Hall Double Doors + Entry Canopy (left half)
-        const doors = new THREE.Mesh(new THREE.BoxGeometry(2.3, 2.5, 0.14), glassMat);
-        doors.position.set(-2.0, 1.35, 0.04);
+        // Upper-Floor Corporate Blue Curtain Glass Wall + Vertical Aluminum Mullions!
+        const upperGlass = new THREE.Mesh(new THREE.BoxGeometry(17.8, 3.1, 0.18), glassMat);
+        upperGlass.position.set(0, 6.2, bankZ + bankD / 2 + 0.08);
+        g.add(upperGlass);
+        for (let m = -8; m <= 8; m += 2.6) {
+          const mul = new THREE.Mesh(new THREE.BoxGeometry(0.14, 3.25, 0.24), metalMat);
+          mul.position.set(m, 6.2, bankZ + bankD / 2 + 0.11);
+          g.add(mul);
+        }
+
+        // Ground-Floor Grand Banking Hall Entrance Portico + Columns + Revolving/Sliding Glass Doors
+        const portico = new THREE.Mesh(new THREE.BoxGeometry(8.8, 0.42, 3.6), brandMat);
+        portico.position.set(-2.5, 3.9, bankZ + bankD / 2 + 1.8);
+        g.add(portico);
+        for (const px of [-6.3, 1.3]) {
+          const col = new THREE.Mesh(new THREE.BoxGeometry(0.65, 3.85, 0.65), concreteMat);
+          col.position.set(px, 1.98, bankZ + bankD / 2 + 3.2);
+          g.add(col);
+        }
+        const doors = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.2, 0.16), glassMat);
+        doors.position.set(-2.5, 1.72, bankZ + bankD / 2 + 0.08);
         g.add(doors);
-        const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(2.55, 0.16, 1.2), brandMat);
-        doorFrame.position.set(-2.0, 2.8, 0.55);
-        g.add(doorFrame);
 
-        // 4. Recessed 3-Unit Covered ATM Gallery Alcove (right half of Bank front wall!)
-        const atmCanopy = new THREE.Mesh(new THREE.BoxGeometry(4.1, 0.2, 1.45), brandMat);
-        atmCanopy.position.set(2.05, 2.85, 0.68);
-        g.add(atmCanopy);
-        for (const px of [0.2, 3.9]) {
-          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.08, 0.08, 2.75, 6), metalMat);
-          post.position.set(px, 1.4, 1.28);
-          g.add(post);
-        }
-
-        // 3 Recessed ATM Machines side-by-side inside the Bank ATM Gallery!
-        for (const ax of [0.95, 2.05, 3.15]) {
-          const body = new THREE.Mesh(new THREE.BoxGeometry(0.86, 1.95, 0.42), brandMat);
-          body.position.set(ax, 1.08, 0.12);
-          g.add(body);
-          const scr = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.42, 0.06), screenMat);
-          scr.position.set(ax, 1.44, 0.34);
-          g.add(scr);
-          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.14, 0.22), metalMat);
-          pad.position.set(ax, 1.08, 0.38);
-          g.add(pad);
-        }
-
-        // Illuminated Bank Branch Fascia Signboard
+        // Big Illuminated Rooftop Bank HQ Signboard
         const signTex = assets.createSignBoardTexture(
           s.bankBrand || 'GTBank',
-          'BRANCH & 24/7 ATM GALLERY',
+          'LAGOS HQ BRANCH & 24/7 ATM GALLERY',
           s.color,
           '#FFFFFF',
           '#FFD700'
         );
         const sign = new THREE.Mesh(
-          new THREE.BoxGeometry(6.8, 0.85, 0.14),
-          new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: '#ffffff', emissiveIntensity: 0.42, roughness: 0.3 })
+          new THREE.BoxGeometry(14.5, 1.25, 0.18),
+          new THREE.MeshStandardMaterial({ map: signTex, emissiveMap: signTex, emissive: '#ffffff', emissiveIntensity: 0.48, roughness: 0.28 })
         );
-        sign.position.set(0, 4.75, 0.36);
+        sign.position.set(0, bankH + 0.82, bankZ + bankD / 2 + 0.48);
         g.add(sign);
 
-        // Glowing blue interaction marker inside the ATM Gallery walkway
-        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.4, 0.08, 6, 20), ringMat);
+        // 4. DEDICATED COVERED 4-MACHINE 24/7 ATM GALLERY PAVILION (Right Wing of Bank Forecourt!)
+        const atmX = 8.0;
+        const atmZ = bankZ + bankD / 2 + 1.1; // z = -3.6
+        const atmCanopy = new THREE.Mesh(new THREE.BoxGeometry(7.2, 0.28, 3.2), brandMat);
+        atmCanopy.position.set(atmX, 3.35, atmZ + 0.6);
+        g.add(atmCanopy);
+        for (const px of [atmX - 3.3, atmX + 3.3]) {
+          const post = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 3.25, 6), metalMat);
+          post.position.set(px, 1.7, atmZ + 1.9);
+          g.add(post);
+        }
+        const atmBackWall = new THREE.Mesh(new THREE.BoxGeometry(7.0, 3.2, 0.45), wallMat);
+        atmBackWall.position.set(atmX, 1.7, atmZ - 0.85);
+        g.add(atmBackWall);
+
+        for (let ai = 0; ai < 4; ai++) {
+          const mx = atmX - 2.25 + ai * 1.5;
+          const body = new THREE.Mesh(new THREE.BoxGeometry(0.95, 2.05, 0.48), brandMat);
+          body.position.set(mx, 1.18, atmZ - 0.45);
+          g.add(body);
+          const scr = new THREE.Mesh(new THREE.BoxGeometry(0.62, 0.45, 0.06), screenMat);
+          scr.position.set(mx, 1.55, atmZ - 0.20);
+          g.add(scr);
+          const pad = new THREE.Mesh(new THREE.BoxGeometry(0.56, 0.14, 0.24), metalMat);
+          pad.position.set(mx, 1.18, atmZ - 0.16);
+          g.add(pad);
+        }
+
+        // Glowing Turquoise ATM Interaction Ring right inside the ATM Gallery Pavilion!
+        const ring = new THREE.Mesh(new THREE.TorusGeometry(1.7, 0.09, 6, 22), ringMat);
         ring.rotation.x = Math.PI / 2;
-        ring.position.set(2.0, 0.18, 2.1);
+        ring.position.set(atmX, 0.19, atmZ + 1.3);
         g.add(ring);
 
-        // Spawn REAL Rigged 3D Bank Security Guard clearly visible right inside the open gate!
-        this._spawnSpotNpc(s.x - 2.05, s.z + 1.85, {
+        // 5. Rear-Left Standby Mikano Generator House (authentic Nigerian bank compound!)
+        const genBody = new THREE.Mesh(new THREE.BoxGeometry(4.4, 2.3, 2.8), mikanoMat);
+        genBody.position.set(-15.5, 1.25, -13.0);
+        g.add(genBody);
+
+        // 6. Two Standing REAL Rigged 3D Bank Security Guards (1 at Entrance Gate, 1 at Banking Hall Doors!)
+        this._spawnSpotNpc(s.x - 4.1, s.z + 18.2, {
+          gender: 'male',
+          yaw: 0.35,
+          shirtColor: '#102542',
+          shirtStyle: 'suit',
+          pantsColor: '#0b1628',
+          hatColor: '#0c1b33',
+        });
+        this._spawnSpotNpc(s.x - 5.2, s.z + bankZ + bankD / 2 + 1.9, {
           gender: 'male',
           yaw: 0.15,
           shirtColor: '#102542',
@@ -201,13 +339,18 @@ export default class EconomySystem {
           hatColor: '#0c1b33',
         });
 
-        // Register 100% SOLID physics colliders for Bank building + compound walls (front gate stays open!)
-        this.colliders.push({ x: s.x,       z: s.z - 2.0, w: 8.8,  d: 4.5,  h: 5.0, rotY: 0, kind: 'bank_building' });
-        this.colliders.push({ x: s.x,       z: s.z - 4.7, w: 10.6, d: 0.45, h: 1.6, rotY: 0, kind: 'bank_wall' });
-        this.colliders.push({ x: s.x - 5.2, z: s.z - 0.4, w: 0.45, d: 8.8,  h: 1.6, rotY: 0, kind: 'bank_wall' });
-        this.colliders.push({ x: s.x + 5.2, z: s.z - 0.4, w: 0.45, d: 8.8,  h: 1.6, rotY: 0, kind: 'bank_wall' });
-        this.colliders.push({ x: s.x - 3.8, z: s.z + 3.9, w: 2.8,  d: 0.45, h: 1.4, rotY: 0, kind: 'bank_wall' });
-        this.colliders.push({ x: s.x + 3.8, z: s.z + 3.9, w: 2.8,  d: 0.45, h: 1.4, rotY: 0, kind: 'bank_wall' });
+        // 7. Register 100% SOLID Physics Colliders for EVERY compound wall, gatehouse, HQ building, ATM wall & generator!
+        //    Front entrance gate (x = -5..+5 at z = +19.8) stays 100% OPEN so players can walk or drive right in!
+        this.colliders.push({ x: s.x,         z: s.z + bankZ, w: bankW + 0.4, d: bankD + 0.4, h: bankH + 1.0, rotY: 0, kind: 'bank_building' });
+        this.colliders.push({ x: s.x + atmX,  z: s.z + atmZ - 0.7, w: 7.2, d: 1.0, h: 3.3, rotY: 0, kind: 'bank_atm_wall' });
+        this.colliders.push({ x: s.x - 7.6,   z: s.z + 17.5,  w: 3.6,  d: 3.0,  h: 3.2, rotY: 0, kind: 'bank_gatehouse' });
+        this.colliders.push({ x: s.x - 15.5,  z: s.z - 13.0,  w: 4.6,  d: 3.0,  h: 2.5, rotY: 0, kind: 'bank_generator' });
+        // Perimeter Walls (Back, Left, Right, and Front Left/Right Wings flanking 10m open gate)
+        this.colliders.push({ x: s.x,         z: s.z - 19.8,  w: 44.2, d: 0.65, h: 2.8, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x - 21.8,  z: s.z,         w: 0.65, d: 40.2, h: 2.8, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x + 21.8,  z: s.z,         w: 0.65, d: 40.2, h: 2.8, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x - 13.4,  z: s.z + 19.8,  w: 17.2, d: 0.65, h: 2.8, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x + 13.4,  z: s.z + 19.8,  w: 17.2, d: 0.65, h: 2.8, rotY: 0, kind: 'bank_wall' });
 
       } else if (s.kind === 'food') {
         // ===================================================================
@@ -715,7 +858,9 @@ export default class EconomySystem {
     let best = null;
     let bestD = 9.5;
     for (const s of LAGOS_ECONOMY_SPOTS) {
-      const d = Math.hypot(playerPos.x - s.x, playerPos.z - s.z);
+      const ix = s.interactX ?? s.x;
+      const iz = s.interactZ ?? s.z;
+      const d = Math.hypot(playerPos.x - ix, playerPos.z - iz);
       if (d < bestD) { bestD = d; best = s; }
     }
     this._nearSpot = best;

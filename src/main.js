@@ -24,7 +24,7 @@ import MiniMap from './ui/MiniMap.js';
 import RegionHUD from './ui/RegionHUD.js';
 import TransportSystem from './systems/TransportSystem.js';
 import MissionSystem from './systems/MissionSystem.js';
-import EconomySystem from './systems/EconomySystem.js';
+import EconomySystem, { LAGOS_ECONOMY_SPOTS } from './systems/EconomySystem.js';
 import HousingSystem from './systems/HousingSystem.js';
 import DrivingAndPoliceSystem from './systems/DrivingAndPoliceSystem.js';
 import {
@@ -71,11 +71,13 @@ const hudFps = document.getElementById('hud-fps');
 const hudStats = document.getElementById('hud-stats');
 
 /* -------------------------------------------------------------------------- */
-/* Systems                                                                     */
+/* Systems (wrapped in async bootstrap for 100% ES2020 + Safari compatibility) */
 /* -------------------------------------------------------------------------- */
 
-const renderer = new Renderer(canvas);
-const input = new InputManager(canvas);
+async function startEngine() {
+// Native WebGPU-First Renderer (`three/webgpu` when supported, seamless WebGL2 fallback!)
+const renderer = await Renderer.create(canvas);
+const input = new InputManager(renderer.canvas);
 const time = new TimeSystem({ startHour: 10.5, timeScale: 1 });
 const mobileControls = new MobileControls();
 const player = new CharacterController({
@@ -132,17 +134,31 @@ const streetFurniture = new StreetFurniture(
 );
 streetFurniture.build(CITY_CONFIG);
 
+// ── 3-Tier Commercial Billboard Network + Live Animated VIDEO Ad Screens! ──
+// Built BEFORE AmbientDetails so every billboard is mathematically verified clear
+// of all buildings/roads/Bank Compounds, AND trees automatically avoid billboards!
+const lagosBillboards = buildLagosBillboards(renderer.scene, {
+  buildingData: worldBuilder.buildingData,
+  economySpots: LAGOS_ECONOMY_SPOTS,
+});
+
 const ambientDetails = new AmbientDetails(
   renderer.scene
 );
-ambientDetails.build(CITY_CONFIG);
+ambientDetails.build({
+  ...CITY_CONFIG,
+  excludeZones: [
+    ...(lagosBillboards.userData?.keepOutZones || []),
+    ...LAGOS_ECONOMY_SPOTS.map((s) => ({ x: s.x, z: s.z, r: s.kind === 'atm' ? 25 : 7.5 })),
+  ],
+  buildingData: worldBuilder.buildingData,
+});
 
-// ── Live Lagos Traffic Hold-Ups ("Go-Slow") + 98 Market Crowds, Hawkers & LASTMA! ──
+// ── Live Lagos Traffic Hold-Ups ("Go-Slow") + 88 Sidewalk Crowds, Hawkers & LASTMA! ──
 const trafficAndCrowds = new TrafficAndCrowds(
   renderer.scene
 );
 trafficAndCrowds.build();
-const lagosBillboards = buildLagosBillboards(renderer.scene);
 
 // ── Collision system ──
 // Solid colliders for every building, mansion wall, market stall, bus stop,
@@ -171,10 +187,14 @@ collisionSystem.buildWorldBoundaries(635);
 
 const playerState = new PlayerState();
 const statsHUD = new StatsHUD(playerState);
-const miniMap = new MiniMap(
-  player,
-  worldBuilder
-);
+statsHUD.setEngineInfo(renderer.backendName);
+
+const miniMap = new MiniMap(player, worldBuilder, {
+  playerState,
+  billboards: lagosBillboards.userData?.placedBillboards || [],
+});
+miniMap.setPlayerState(playerState);
+
 const transportSystem = new TransportSystem({
   scene: renderer.scene,
   player,
@@ -192,9 +212,12 @@ const economySystem = new EconomySystem(renderer.scene, playerState, {
   onToast: (msg) => missionSystem.showToast(msg),
   getDistrictName: () => worldBuilder.getDistrictAt(player.position.x, player.position.z),
 });
-// Register 100% solid physics colliders for all Bank Compounds, Mama Put Bukas, Shops & Billboards!
+// Register 100% solid physics colliders for all Bank HQ Compounds, Bukas, Shops & Billboards!
 collisionSystem.buildFurnitureColliders(economySystem.colliders);
 collisionSystem.buildFurnitureColliders(lagosBillboards.userData?.colliders || []);
+
+// Feed ALL solid world colliders into TrafficAndCrowds so ZERO NPCs EVER walk through buildings!
+trafficAndCrowds.setObstacles(collisionSystem._solidBoxes);
 const housingSystem = new HousingSystem(renderer.scene, playerState, {
   onToast: (msg) => missionSystem.showToast(msg),
   onOpenWardrobe: async () => {
@@ -390,8 +413,21 @@ function updateClockHud(dt) {
   hudTime.textContent = time.formatTime();
   hudPhase.textContent = time.phase;
   hudDay.textContent = `Day ${time.day}`;
-  const calls = renderer.webgl?.info?.render?.calls ?? 0;
+  const calls = renderer.getDrawCalls();
   hudStats.innerHTML = `<b>${Math.round(quality.smoothedFps)}</b> fps &middot; ${calls} draws &middot; ${renderer.quality}`;
+
+  const activeDistrict = worldBuilder.getDistrictAt(player.position.x, player.position.z);
+  const wanted = drivingSystem.wantedStars || 0;
+  const drvVeh = drivingSystem.isDriving() ? drivingSystem._activeVehicle : null;
+  statsHUD.setTelemetry({
+    timeText: time.formatTime(),
+    districtName: activeDistrict || 'Lagos',
+    fps: quality.smoothedFps,
+    wantedLevel: wanted,
+    drivingSpeedKmh: drvVeh ? Math.abs(drvVeh.speed || 0) * 3.6 : null,
+    vehicleLabel: drvVeh?.label || '',
+  });
+  miniMap.setWantedLevel(wanted);
 }
 
 /* -------------------------------------------------------------------------- */
@@ -439,6 +475,7 @@ function frame(now) {
   const activePlayerVehPos =
     transportSystem.getActiveVehiclePosition() || drivingSystem.getActiveVehiclePosition();
   trafficAndCrowds.update(dt, player.position, activePlayerVehPos);
+  lagosBillboards.userData?.update?.(dt);
   missionSystem.update(dt, player.position);
   economySystem.update(player.position, dt);
   housingSystem.update(player.position);
@@ -488,14 +525,19 @@ function boot() {
   hudPhase.textContent = time.phase;
   hudDay.textContent = `Day ${time.day}`;
 
-  canvas.focus();
+  renderer.canvas.focus();
   requestAnimationFrame(frame);
 
   console.info(
-    '%cNaija Open World%c Sprint 1 - Lagos prototype ready. Click the world to capture the mouse.',
+    `%cNaija Open World%c Lagos engine ready (${renderer.backendName}). Click the world to capture the mouse.`,
     'color:#FFD700;font-weight:bold',
     'color:inherit',
   );
 }
 
 boot();
+} // end startEngine()
+
+startEngine().catch((err) => {
+  console.error('[Naija Open World] Engine failed to boot:', err);
+});

@@ -283,7 +283,7 @@ export default class MissionSystem {
     const btn = document.createElement('button');
     btn.id = 'lagos-hustle-btn';
     btn.type = 'button';
-    btn.textContent = '💼 Jobs & NPCs';
+    btn.textContent = '★ Jobs & NPCs';
     Object.assign(btn.style, {
       position: 'fixed',
       top: '90px',

@@ -31,7 +31,7 @@ export default class FullscreenManager {
       userSelect:     'none',
       transition:     'background 0.2s',
     });
-    this.btn.textContent = '⛶';
+    this.btn.textContent = 'FS';
     this.btn.title = 'Toggle Fullscreen';
     document.body.appendChild(this.btn);
   }
@@ -116,8 +116,8 @@ export default class FullscreenManager {
 
   _updateIcon() {
     // ⛶ = enter fullscreen, ⛶ = exit
-    this.btn.textContent = 
-      this.isFullscreen() ? '✕FS' : '⛶';
+    this.btn.textContent =
+      this.isFullscreen() ? '✕ FS' : 'FS';
     this.btn.style.background = 
       this.isFullscreen()
         ? 'rgba(255,215,0,0.3)'

@@ -253,7 +253,7 @@ export default class DrivingAndPoliceSystem {
     const gBtn = document.createElement('button');
     gBtn.id = 'lagos-garage-btn';
     gBtn.type = 'button';
-    gBtn.textContent = '🚗 Cars';
+    gBtn.textContent = '▸ Cars';
     Object.assign(gBtn.style, {
       position: 'fixed',
       top: '90px',

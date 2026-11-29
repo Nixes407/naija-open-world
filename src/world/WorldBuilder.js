@@ -1709,6 +1709,15 @@ export default class WorldBuilder {
           this._group.add(this._makeMotorParkBlock(cx, cz, blockSize));
           continue;
         }
+        // Reserved full 52m x 52m commercial Bank Compound plots (GTBank Ikeja HQ, Access Bank Lekki HQ, Zenith Bank VI HQ)
+        // EconomySystem builds full gated 44m x 40m Nigerian Bank Compounds with parking lots & 2-story HQ buildings here!
+        if ((r === 2 && c === 4) || (r === 7 && c === 4) || (r === 9 && c === 2)) {
+          const apron = new THREE.Mesh(new THREE.BoxGeometry(blockSize, 0.08, blockSize), this._mats.courtyardPaverMat);
+          apron.position.set(cx, 0.04, cz);
+          apron.receiveShadow = true;
+          this._group.add(apron);
+          continue;
+        }
 
         // Iconic Named Lagos Mega-Market Plaza Blocks!
         // Balogun/Idumota (r=7,c=1), Computer Village (r=1,c=4), Tejuosho (r=4,c=4),
