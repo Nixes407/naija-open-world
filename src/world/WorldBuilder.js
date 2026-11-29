@@ -740,6 +740,19 @@ export default class WorldBuilder {
           const wx = -w / 2 + 1.3 + ((w - 2.6) * wi) / Math.max(1, winCount - 1);
           this._addFramedWindow(group, wx, fy + 1.6, faceZ + zSign * 0.05, rotY, 1.35, 1.42, false);
         }
+        // 3D Projecting Concrete Floor String-Course Band + Wall-Mounted AC Unit!
+        const belt = new THREE.Mesh(new THREE.BoxGeometry(w + 0.24, 0.16, 0.22), M.concreteTrimMat);
+        belt.position.set(0, fy, faceZ + zSign * 0.08);
+        group.add(belt);
+        if (fi === 0 && rand() < 0.65) {
+          const acBox = new THREE.Mesh(new THREE.BoxGeometry(0.76, 0.50, 0.34), M.concreteTrimMat);
+          acBox.position.set(w * 0.34, fy + 0.85, faceZ + zSign * 0.20);
+          group.add(acBox);
+          const acFan = new THREE.Mesh(new THREE.CylinderGeometry(0.18, 0.18, 0.06, 8), M.ironMat);
+          acFan.rotation.x = Math.PI / 2;
+          acFan.position.set(w * 0.34 - 0.12, fy + 0.85, faceZ + zSign * 0.36);
+          group.add(acFan);
+        }
         // Veranda security bulb on upper floor front face!
         if (fi === 0) {
           this._addWallLightBulb(group, 0, fy + 2.55, faceZ + zSign * 0.05, rotY, false, false);
@@ -934,9 +947,26 @@ export default class WorldBuilder {
     upperBox.castShadow = true;
     group.add(upperBox);
 
-    const upperWin = new THREE.Mesh(new THREE.BoxGeometry(w * 0.44, 2.0, 0.16), M.mansionGlassMat);
-    upperWin.position.set(-w * 0.16, 5.65, d / 2 + 1.72);
-    group.add(upperWin);
+    // 3D Recessed Panoramic Upper Window with dark aluminum mullions + overhanging brow slab!
+    const winW = w * 0.44;
+    const winH = 2.0;
+    const winX = -w * 0.16;
+    const winY = 5.65;
+    const winZ = d / 2 + 1.70;
+    const upperFrame = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.24, winH + 0.24, 0.22), M.ironMat);
+    upperFrame.position.set(winX, winY, winZ - 0.04);
+    group.add(upperFrame);
+    const upperGlass = new THREE.Mesh(new THREE.BoxGeometry(winW, winH, 0.14), M.glassRailMat);
+    upperGlass.position.set(winX, winY, winZ + 0.02);
+    group.add(upperGlass);
+    for (const mx of [-winW * 0.18, winW * 0.18]) {
+      const mullion = new THREE.Mesh(new THREE.BoxGeometry(0.09, winH + 0.06, 0.22), M.ironMat);
+      mullion.position.set(winX + mx, winY, winZ + 0.04);
+      group.add(mullion);
+    }
+    const brow = new THREE.Mesh(new THREE.BoxGeometry(winW + 0.48, 0.16, 0.56), M.marbleMat);
+    brow.position.set(winX, winY + winH / 2 + 0.16, winZ + 0.14);
+    group.add(brow);
 
     const slatPanel = new THREE.Mesh(new THREE.BoxGeometry(w * 0.30, 3.4, 0.22), M.woodSlatMat);
     slatPanel.position.set(w * 0.31, 5.65, d / 2 + 0.1);
@@ -998,16 +1028,30 @@ export default class WorldBuilder {
     const gateW = 4.2;
     const sideW = Math.max(1.2, (w + 3.6 - gateW) / 2);
     for (const s of [-1, 1]) {
-      const fw = new THREE.Mesh(new THREE.BoxGeometry(sideW, fWallH, 0.32), wallMat);
+      const fw = new THREE.Mesh(new THREE.BoxGeometry(sideW, fWallH, 0.34), wallMat);
       fw.position.set(s * (gateW / 2 + sideW / 2), fWallH / 2, d / 2 + 3.2);
       group.add(fw);
+      // 3D Coping cap on top of compound wall + sculpted square gate pillar!
+      const cap = new THREE.Mesh(new THREE.BoxGeometry(sideW + 0.1, 0.14, 0.46), M.marbleMat);
+      cap.position.set(s * (gateW / 2 + sideW / 2), fWallH + 0.07, d / 2 + 3.2);
+      group.add(cap);
+      const pillar = new THREE.Mesh(new THREE.BoxGeometry(0.56, fWallH + 0.38, 0.56), M.marbleMat);
+      pillar.position.set(s * (gateW / 2 + 0.14), (fWallH + 0.38) / 2, d / 2 + 3.2);
+      group.add(pillar);
     }
     const gate = new THREE.Mesh(new THREE.BoxGeometry(gateW, fWallH + 0.15, 0.12), M.ironMat);
     gate.position.set(0, fWallH / 2, d / 2 + 3.2);
     group.add(gate);
+    // Horizontal decorative steel louver slats on luxury compound gate!
+    for (let gy = 0.45; gy <= fWallH - 0.2; gy += 0.42) {
+      const slat = new THREE.Mesh(new THREE.BoxGeometry(gateW - 0.18, 0.06, 0.18), M.concreteTrimMat);
+      slat.position.set(0, gy, d / 2 + 3.2);
+      group.add(slat);
+    }
 
     group.position.set(x, 0, z);
     this.buildingData.push({ x, z, w: w + 1.0, d: d + 1.0, h, region: 'first_class', kind: 'duplex' });
+    this.buildingData.push({ x, z: z + d / 2 + 3.2, w: w + 3.6, d: 0.65, h: fWallH + 0.2, region: 'first_class', kind: 'duplex_wall' });
     return group;
   }
 
@@ -1412,44 +1456,29 @@ export default class WorldBuilder {
         const sc = 1.82 / rawH;
         guardModel.scale.setScalar(sc);
         guardModel.position.y = -gBox.min.y * sc;
-        guardModel.traverse((o) => {
-          if (!o.isMesh) return;
-          o.castShadow = false;
-          o.receiveShadow = true;
-          const nm = (o.name || '').toLowerCase();
-          if (nm.includes('eye')) return;
-          const mat = o.material ? o.material.clone() : new THREE.MeshStandardMaterial();
-          mat.color = nm.includes('head') ? new THREE.Color('#5a321b') : new THREE.Color('#0c2344'); // Crisp Navy Estate Security Uniform!
-          mat.roughness = 0.65;
-          o.material = mat;
+        assets.styleHumanRig(guardModel, {
+          gender: 'male',
+          skinColor: '#5a321b',
+          shirtColor: '#0c2344',
+          shirtStyle: 'suit',
+          accentColor: '#FFD700',
+          pantsColor: '#0a1628',
+          shoeColor: '#111111',
+          hatColor: '#0c2344',
+          castShadow: false,
         });
-        // Security Officer Peak Cap + Gold Badge on top of head!
-        const capCrown = new THREE.Mesh(
-          new THREE.CylinderGeometry(0.14, 0.13, 0.09, 10),
-          new THREE.MeshStandardMaterial({ color: '#0c2344', roughness: 0.5 })
-        );
-        capCrown.position.set(0, 1.83, 0);
-        guardAnchor.add(capCrown);
-        const capBrim = new THREE.Mesh(
-          new THREE.BoxGeometry(0.22, 0.025, 0.14),
-          new THREE.MeshStandardMaterial({ color: '#111111', roughness: 0.3 })
-        );
-        capBrim.position.set(0, 1.79, 0.09);
-        guardAnchor.add(capBrim);
-        const badge = new THREE.Mesh(
-          new THREE.BoxGeometry(0.05, 0.05, 0.02),
-          new THREE.MeshStandardMaterial({ color: '#FFD700', metalness: 0.85, roughness: 0.2 })
-        );
-        badge.position.set(0, 1.83, 0.135);
-        guardAnchor.add(badge);
 
         guardAnchor.add(guardModel);
         const mixer = new THREE.AnimationMixer(guardModel);
-        const idleClip =
-          animations.find((c) => /idle_loop|idle$/i.test(c.name)) ||
-          animations.find((c) => /idle/i.test(c.name)) ||
+        const rawIdle =
+          animations.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
+          animations.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
           animations[0];
-        if (idleClip) mixer.clipAction(idleClip).play();
+        if (rawIdle) {
+          const clip = rawIdle.clone();
+          clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
+          mixer.clipAction(clip).play();
+        }
         this._guardMixers.push(mixer);
       }).catch(() => {});
 
@@ -1766,6 +1795,20 @@ export default class WorldBuilder {
 
     // Batch static meshes into 4 regional spatial quadrants (dynamic boom barriers stay in _gateGroup!)
     assets.batchStaticGroup(this._group, { quadrants: true, cellSize: 430 });
+    // Skip shadow-casting on small window/trim/glow & flat ground detail batches to slash ShadowMap draw calls!
+    const M = this._mats;
+    const noShadowMats = new Set([
+      M.winMat, M.winMatPowered, M.bulbMat, M.bulbMatPowered,
+      M.glassRailMat, M.mansionGlassMat, M.goldTrimMat, M.poolWaterMat,
+      M.courtyardPaverMat, M.luxuryDrivewayMat, M.luxuryLawnMat,
+      M.farmSoilMat, M.lateritePlinthMat, M.cropGreenMat, M.kegMat, M.capMat,
+      M.beaconMat, M.boreSignMat,
+    ]);
+    this._group.traverse((obj) => {
+      if (obj.isMesh && noShadowMats.has(obj.material)) {
+        obj.castShadow = false;
+      }
+    });
     return this._group;
   }
 

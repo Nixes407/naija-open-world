@@ -19,9 +19,12 @@ export default class CollisionSystem {
     this._world  = world;
     this._bodies = [];
     this._estateGateBodies = [];
+    /** Exact solid boxes used for anti-tunneling post-step capsule resolution! */
+    this._solidBoxes = [];
+    this._estateGateBoxes = [];
   }
 
-  _addBox(cx, cy, cz, hw, hh, hd, rotY = 0) {
+  _addBox(cx, cy, cz, hw, hh, hd, rotY = 0, { isGate = false } = {}) {
     const shape = new CANNON.Box(new CANNON.Vec3(hw, hh, hd));
     const body  = new CANNON.Body({
       mass: 0,
@@ -33,6 +36,12 @@ export default class CollisionSystem {
     if (rotY) body.quaternion.setFromEuler(0, rotY, 0);
     this._world.addBody(body);
     this._bodies.push(body);
+    // Only add ground-level reachable obstacles (bottom <= 2.4m) to player anti-tunneling list
+    if (cy - hh <= 2.4) {
+      const rec = { cx, cz, hw, hd, cos: Math.cos(-rotY), sin: Math.sin(-rotY), rotY };
+      if (isGate) this._estateGateBoxes.push(rec);
+      else this._solidBoxes.push(rec);
+    }
     return body;
   }
 
@@ -71,7 +80,7 @@ export default class CollisionSystem {
   /** Removable solid physics gates at Banana Island Security Gatehouses. */
   buildEstateGateBlockers(blockers = []) {
     for (const g of blockers) {
-      const body = this._addBox(g.x, g.h / 2, g.z, g.w / 2, g.h / 2, g.d / 2, g.rotY || 0);
+      const body = this._addBox(g.x, g.h / 2, g.z, g.w / 2, g.h / 2, g.d / 2, g.rotY || 0, { isGate: true });
       this._estateGateBodies.push(body);
     }
   }
@@ -85,6 +94,7 @@ export default class CollisionSystem {
       if (idx !== -1) this._bodies.splice(idx, 1);
     }
     this._estateGateBodies = [];
+    this._estateGateBoxes = [];
   }
 
   /** Oriented solid colliders for every parked Lagos vehicle. */
@@ -145,8 +155,68 @@ export default class CollisionSystem {
     this._addBox(-r, wallH / 2,  0, wallT, wallH / 2, r + wallT);
   }
 
+  /**
+   * Anti-tunneling post-step capsule push-out against every registered solid
+   * building, compound fence, bank compound, Buka counter, billboard pole &
+   * parked vehicle. Guarantees the player NEVER runs through any wall even
+   * while sprinting at low mobile FPS!
+   */
+  resolvePlayerCapsule(playerBody, radius = 0.42) {
+    if (!playerBody) return;
+    let px = playerBody.position.x;
+    let pz = playerBody.position.z;
+    let pushed = false;
+
+    const lists = [this._solidBoxes, this._estateGateBoxes];
+    for (const list of lists) {
+      for (let i = 0; i < list.length; i++) {
+        const b = list[i];
+        const dx = px - b.cx;
+        const dz = pz - b.cz;
+        const maxR = b.hw + b.hd + radius + 1.0;
+        if (Math.abs(dx) > maxR || Math.abs(dz) > maxR) continue;
+
+        // Transform into box-local space (handles oriented vehicles/stalls/gates)
+        const lx = b.rotY ? dx * b.cos - dz * b.sin : dx;
+        const lz = b.rotY ? dx * b.sin + dz * b.cos : dz;
+
+        const ex = b.hw + radius;
+        const ez = b.hd + radius;
+        if (Math.abs(lx) < ex && Math.abs(lz) < ez) {
+          const penX = ex - Math.abs(lx);
+          const penZ = ez - Math.abs(lz);
+          let nlx = lx;
+          let nlz = lz;
+          if (penX < penZ) {
+            nlx = lx >= 0 ? ex : -ex;
+          } else {
+            nlz = lz >= 0 ? ez : -ez;
+          }
+          // Rotate back to world space
+          if (b.rotY) {
+            const c = Math.cos(b.rotY);
+            const s = Math.sin(b.rotY);
+            px = b.cx + nlx * c - nlz * s;
+            pz = b.cz + nlx * s + nlz * c;
+          } else {
+            px = b.cx + nlx;
+            pz = b.cz + nlz;
+          }
+          pushed = true;
+        }
+      }
+    }
+
+    if (pushed) {
+      playerBody.position.x = px;
+      playerBody.position.z = pz;
+    }
+  }
+
   dispose() {
     this._bodies.forEach((b) => this._world.removeBody(b));
     this._bodies = [];
+    this._solidBoxes = [];
+    this._estateGateBoxes = [];
   }
 }

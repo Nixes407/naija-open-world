@@ -98,9 +98,9 @@ export default class HousingSystem {
       g.add(post);
 
       const priceLabel = p.rentPrice > 0
-        ? `RENT ₦${(p.rentPrice / 1000)}K • BUY ₦${p.buyPrice >= 1e6 ? (p.buyPrice / 1e6).toFixed(1) + 'M' : (p.buyPrice / 1000) + 'K'}`
-        : `BUY ₦${(p.buyPrice / 1e6).toFixed(0)}M VIP ESTATE`;
-      const tex = assets.createSignBoardTexture('🏠 LAGOS REAL ESTATE', priceLabel, p.color, '#FFFFFF', '#FFD700');
+        ? `RENT N${(p.rentPrice / 1000)}K · BUY N${p.buyPrice >= 1e6 ? (p.buyPrice / 1e6).toFixed(1) + 'M' : (p.buyPrice / 1000) + 'K'}`
+        : `BUY N${(p.buyPrice / 1e6).toFixed(0)}M VIP ESTATE`;
+      const tex = assets.createSignBoardTexture('LAGOS REAL ESTATE', priceLabel, p.color, '#FFFFFF', '#FFD700');
       const board = new THREE.Mesh(
         new THREE.BoxGeometry(2.8, 0.9, 0.1),
         new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: '#ffffff', emissiveIntensity: 0.4, roughness: 0.35 })

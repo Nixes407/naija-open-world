@@ -11,19 +11,19 @@ import cloudSave from './CloudSaveService.js';
  */
 
 export const LAGOS_ECONOMY_SPOTS = [
-  // Stocked Mama Put Bukas & Suya Spots (positioned on clear wide sidewalks away from poles)
-  { id: 'buka_oshodi', kind: 'food', name: 'Mama Put Buka & Suya (Oshodi)', x:  122, z: -132, color: '#e65100', badge: '🍲 MAMA PUT BUKA' },
-  { id: 'buka_yaba',   kind: 'food', name: 'Yaba Jollof & Suya Spot',       x:  -78, z:  -58, color: '#d84315', badge: '🍲 JOLLOF & SUYA' },
-  { id: 'buka_lekki',  kind: 'food', name: 'Lekki Grill & Chapman Lounge',  x:  -56, z:  146, color: '#ad1457', badge: '🍹 LEKKI GRILL' },
+  // Stocked Mama Put Bukas & Suya Spots (100% zero-overlap open plaza coordinates)
+  { id: 'buka_oshodi', kind: 'food', name: 'Mama Put Buka & Suya (Oshodi)', x:  122, z: -126, color: '#e65100', badge: 'MAMA PUT BUKA' },
+  { id: 'buka_yaba',   kind: 'food', name: 'Yaba Jollof & Suya Spot',       x:  -80, z:  -58, color: '#d84315', badge: 'JOLLOF & SUYA' },
+  { id: 'buka_lekki',  kind: 'food', name: 'Lekki Grill & Chapman Lounge',  x:  -56, z:  146, color: '#ad1457', badge: 'LEKKI GRILL' },
 
   // Full Fenced Nigerian Bank Branch Compounds with Recessed 24/7 ATM Galleries!
-  { id: 'atm_ikeja',   kind: 'atm',  bankBrand: 'GTBank',      name: 'GTBank Branch & ATM Gallery (Ikeja)',      x:  -82, z: -260, color: '#dd4f05', accent: '#ffffff', badge: '🏦 GTBANK COMPOUND' },
-  { id: 'atm_lekki',   kind: 'atm',  bankBrand: 'Access Bank', name: 'Access Bank Branch & ATM Gallery (Lekki)', x:  -82, z:  124, color: '#0a3b7a', accent: '#ff7a00', badge: '🏦 ACCESS BANK COMPOUND' },
-  { id: 'atm_vi',      kind: 'atm',  bankBrand: 'GTBank VI',   name: 'GTBank Executive Branch & ATMs (VI)',      x: -194, z:  192, color: '#dd4f05', accent: '#ffffff', badge: '🏦 GTBANK VI COMPOUND' },
+  { id: 'atm_ikeja',   kind: 'atm',  bankBrand: 'GTBank',      name: 'GTBank Branch & ATM Gallery (Ikeja)',      x:  -82, z: -260, color: '#dd4f05', accent: '#ffffff', badge: 'GTBANK COMPOUND' },
+  { id: 'atm_lekki',   kind: 'atm',  bankBrand: 'Access Bank', name: 'Access Bank Branch & ATM Gallery (Lekki)', x:  -82, z:  124, color: '#0a3b7a', accent: '#ff7a00', badge: 'ACCESS BANK COMPOUND' },
+  { id: 'atm_vi',      kind: 'atm',  bankBrand: 'GTBank VI',   name: 'GTBank Executive Branch & ATMs (VI)',      x: -218, z:  216, color: '#dd4f05', accent: '#ffffff', badge: 'GTBANK VI COMPOUND' },
 
   // Lagos Retail & Education Shops
-  { id: 'shop_yaba',   kind: 'shop', name: 'Yaba Tech Hub & Bookstore',     x:  -56, z:  -78, color: '#00695c', badge: '📚 YABA TECH SHOP' },
-  { id: 'shop_balogun',kind: 'shop', name: 'Balogun Ankara & Style Shop',   x: -278, z:  112, color: '#6a1b9a', badge: '🛍️ BALOGUN STYLE' },
+  { id: 'shop_yaba',   kind: 'shop', name: 'Yaba Tech Hub & Bookstore',     x:  -56, z:  -78, color: '#00695c', badge: 'YABA TECH SHOP' },
+  { id: 'shop_balogun',kind: 'shop', name: 'Balogun Ankara & Style Shop',   x: -282, z:  112, color: '#6a1b9a', badge: 'BALOGUN STYLE' },
 ];
 
 const FOOD_MENU = [
@@ -50,6 +50,14 @@ export default class EconomySystem {
     this._group = new THREE.Group();
     this._group.name = 'lagos_economy_booths';
     scene.add(this._group);
+
+    // Separate un-batched group for live rigged Mama Put Madams, Bank Guards & Shopkeepers!
+    this._npcGroup = new THREE.Group();
+    this._npcGroup.name = 'lagos_economy_npcs';
+    scene.add(this._npcGroup);
+
+    /** Solid physics colliders exported to CollisionSystem! */
+    this.colliders = [];
 
     this._npcMixers = [];
     this._nearSpot = null;
@@ -183,15 +191,23 @@ export default class EconomySystem {
         ring.position.set(2.0, 0.18, 2.1);
         g.add(ring);
 
-        // Spawn REAL Rigged 3D Bank Security Guard outside the banking-hall doors!
-        this._spawnSpotNpc(g, {
+        // Spawn REAL Rigged 3D Bank Security Guard clearly visible right inside the open gate!
+        this._spawnSpotNpc(s.x - 2.05, s.z + 1.85, {
           gender: 'male',
-          x: -3.25,
-          z: 1.55,
-          yaw: 0.35,
-          outfitColor: '#102542',
+          yaw: 0.15,
+          shirtColor: '#102542',
+          shirtStyle: 'suit',
+          pantsColor: '#0b1628',
           hatColor: '#0c1b33',
         });
+
+        // Register 100% SOLID physics colliders for Bank building + compound walls (front gate stays open!)
+        this.colliders.push({ x: s.x,       z: s.z - 2.0, w: 8.8,  d: 4.5,  h: 5.0, rotY: 0, kind: 'bank_building' });
+        this.colliders.push({ x: s.x,       z: s.z - 4.7, w: 10.6, d: 0.45, h: 1.6, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x - 5.2, z: s.z - 0.4, w: 0.45, d: 8.8,  h: 1.6, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x + 5.2, z: s.z - 0.4, w: 0.45, d: 8.8,  h: 1.6, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x - 3.8, z: s.z + 3.9, w: 2.8,  d: 0.45, h: 1.4, rotY: 0, kind: 'bank_wall' });
+        this.colliders.push({ x: s.x + 3.8, z: s.z + 3.9, w: 2.8,  d: 0.45, h: 1.4, rotY: 0, kind: 'bank_wall' });
 
       } else if (s.kind === 'food') {
         // ===================================================================
@@ -311,14 +327,22 @@ export default class EconomySystem {
         ring.position.set(1.6, 0.14, 1.9);
         g.add(ring);
 
-        // 9. REAL Animated Rigged 3D Mama Put Madam NPC selling behind the Jollof pots!
-        this._spawnSpotNpc(g, {
+        // 9. REAL Animated Rigged 3D Mama Put Madam standing full height serving behind the Jollof pots!
+        this._spawnSpotNpc(s.x - 0.15, s.z - 0.72, {
           gender: 'female',
-          x: -0.55,
-          z: -0.78,
           yaw: 0,
-          hatColor: '#FFD600', // Bright Lagos Gele head-tie!
+          shirtColor: '#0d735c',
+          shirtStyle: 'ankara',
+          accentColor: '#FFD600',
+          pantsColor: '#1c2c4a',
+          hatColor: '#facc15',
+          isGele: true,
         });
+
+        // Register 100% SOLID physics colliders for Buka serving counter, Suya grill & dining table!
+        this.colliders.push({ x: s.x - 0.3,  z: s.z + 0.2,  w: 4.4, d: 1.45, h: 1.4, rotY: 0, kind: 'buka_counter' });
+        this.colliders.push({ x: s.x + 2.35, z: s.z + 0.35, w: 1.3, d: 0.85, h: 1.3, rotY: 0, kind: 'suya_grill' });
+        this.colliders.push({ x: s.x - 0.3,  z: s.z + 2.15, w: 1.9, d: 1.35, h: 0.9, rotY: 0, kind: 'buka_table' });
 
       } else {
         // ===================================================================
@@ -363,74 +387,78 @@ export default class EconomySystem {
         g.add(ring);
 
         // Shop Attendant Rigged NPC behind counter!
-        this._spawnSpotNpc(g, {
+        this._spawnSpotNpc(s.x, s.z - 1.0, {
           gender: s.id === 'shop_balogun' ? 'female' : 'male',
-          x: 0,
-          z: -1.0,
           yaw: 0,
-          outfitColor: s.color,
+          shirtColor: s.color,
+          shirtStyle: s.id === 'shop_balogun' ? 'ankara' : 'streetwear',
+          isGele: s.id === 'shop_balogun',
+          hatColor: s.id === 'shop_balogun' ? '#880e4f' : null,
         });
+
+        // Register 100% SOLID physics collider for Shop counter!
+        this.colliders.push({ x: s.x, z: s.z, w: 4.0, d: 1.7, h: 2.8, rotY: 0, kind: 'shop_booth' });
       }
 
       this._group.add(g);
     }
 
     // Batch all static Buka pots, Bank compounds, counters & walls into minimal GPU draw calls!
-    assets.batchStaticGroup(this._group, { quadrants: true, cellSize: 220 });
+    assets.batchStaticGroup(this._group, { quadrants: false });
   }
 
-  _spawnSpotNpc(parentGroup, { gender = 'female', x = 0, z = 0, yaw = 0, outfitColor = '#1e3a5f', hatColor = null }) {
+  _spawnSpotNpc(worldX, worldZ, {
+    gender = 'female',
+    yaw = 0,
+    shirtColor = '#1e3a5f',
+    shirtStyle = 'ankara',
+    accentColor = '#FFD700',
+    pantsColor = '#1c2838',
+    hatColor = null,
+    isGele = false,
+  }) {
     const holder = new THREE.Group();
-    holder.userData.skipBatch = true;
-    holder.position.set(x, 0.12, z);
+    holder.position.set(worldX, 0.14, worldZ);
     holder.rotation.y = yaw;
-    parentGroup.add(holder);
+    this._npcGroup.add(holder);
 
     assets.loadRiggedHuman(gender).then(({ scene: model, animations }) => {
       if (!holder.parent) return;
+      model.updateMatrixWorld(true);
       const box = new THREE.Box3().setFromObject(model);
       const rawH = Math.max(0.5, box.max.y - box.min.y);
-      const targetH = gender === 'female' ? 1.66 : 1.78;
+      const targetH = gender === 'female' ? 1.72 : 1.82;
       model.scale.setScalar(targetH / rawH);
-      model.position.y = -box.min.y * (targetH / rawH);
+      model.updateMatrixWorld(true);
+      const scaledBox = new THREE.Box3().setFromObject(model);
+      model.position.y -= scaledBox.min.y;
 
-      const outfitCol = new THREE.Color(outfitColor);
-      const skinCol = new THREE.Color('#5a341c');
-      model.traverse((o) => {
-        if (!o.isMesh) return;
-        o.castShadow = false;
-        o.receiveShadow = true;
-        const nm = (o.name || '').toLowerCase();
-        if (nm.includes('eye')) return;
-        const mat = o.material ? o.material.clone() : new THREE.MeshStandardMaterial();
-        if (gender === 'female' && nm.includes('superhero')) {
-          // Keep crisp baked Ankara blouse + Indigo jeans + rich warm melanin skin!
-          mat.color = new THREE.Color('#ffffff');
-        } else {
-          mat.color = nm.includes('head') ? skinCol : outfitCol;
-        }
-        mat.roughness = 0.72;
-        o.material = mat;
+      assets.styleHumanRig(model, {
+        gender,
+        skinColor: '#5a341c',
+        shirtColor,
+        shirtStyle,
+        accentColor,
+        pantsColor,
+        hatColor,
+        isGele,
+        castShadow: false,
       });
-      holder.add(model);
 
-      // Optional Lagos Gele / Security Guard Cap
-      if (hatColor) {
-        const cap = new THREE.Mesh(
-          gender === 'female'
-            ? new THREE.TorusGeometry(0.16, 0.065, 6, 12)
-            : new THREE.CylinderGeometry(0.15, 0.16, 0.10, 10),
-          new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.65 })
-        );
-        if (gender === 'female') cap.rotation.x = Math.PI / 2;
-        cap.position.set(0, targetH - 0.05, 0);
-        holder.add(cap);
-      }
+      holder.add(model);
 
       if (animations?.length) {
         const mixer = new THREE.AnimationMixer(model);
-        const idle = animations.find((c) => /idle/i.test(c.name)) || animations[0];
-        if (idle) mixer.clipAction(idle).play();
+        const rawIdle =
+          animations.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
+          animations.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
+          animations[0];
+        if (rawIdle) {
+          // Strip root.position so Idle_Loop never shifts Mama Put Madam / Bank Guard underground!
+          const clip = rawIdle.clone();
+          clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
+          mixer.clipAction(clip).play();
+        }
         this._npcMixers.push(mixer);
       }
     }).catch(() => {});

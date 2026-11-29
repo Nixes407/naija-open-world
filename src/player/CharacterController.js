@@ -601,6 +601,8 @@ export class CharacterController {
 
   update(dt) {
     const safeDt = Math.min(dt, 0.05);
+    // Safety guarantee: whenever walking on foot, player body ALWAYS collides solidly!
+    if (this.body) this.body.collisionResponse = true;
 
     // 1. Camera look & zoom from InputManager + MobileControls
     if (this.input) {
@@ -694,8 +696,8 @@ export class CharacterController {
       this._playAnim('Jump_Start', 0.08);
     }
 
-    // 3. Step CANNON-ES physics world
-    this.world.step(1 / 60, safeDt, 3);
+    // 3. Step CANNON-ES physics world (5 substeps prevents thin-wall tunneling at low mobile FPS)
+    this.world.step(1 / 60, safeDt, 5);
 
     if (this.body.position.y < 0.88) {
       this.body.position.y = 0.90;

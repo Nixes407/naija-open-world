@@ -15,8 +15,8 @@ import * as THREE from 'three';
 /** Real seconds for a full 24-hour in-game day (24 real minutes). */
 export const DAY_LENGTH_SECONDS = 24 * 60;
 
-/** In-game hour the world starts at (just before sunrise). */
-export const START_HOUR = 6;
+/** In-game hour the world starts at (bright sunlit Lagos morning). */
+export const START_HOUR = 10;
 
 /** Seconds of real time per in-game hour. */
 export const SECONDS_PER_GAME_HOUR = DAY_LENGTH_SECONDS / 24;

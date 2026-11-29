@@ -66,6 +66,13 @@ export default class StreetFurniture {
       color: '#8c6239', repeatX: 2, repeatY: 1, roughness: 0.88, cacheKey: 'stall_wood',
     });
     this._genMat = new THREE.MeshStandardMaterial({ color: '#c62828', roughness: 0.45, metalness: 0.55 });
+    this._insMat = new THREE.MeshStandardMaterial({ color: '#b71c1c', roughness: 0.35 });
+    this._busYellowMat = new THREE.MeshStandardMaterial({ color: '#FFD700', roughness: 0.45, metalness: 0.25 });
+    this._busGreenMat  = new THREE.MeshStandardMaterial({ color: '#006837', roughness: 0.45, metalness: 0.2 });
+    this._estateGlobeMat = new THREE.MeshStandardMaterial({
+      color: '#fff6d6', emissive: '#ffdf88', emissiveIntensity: 0, roughness: 0.2,
+    });
+    this._estateBulbs.push(this._estateGlobeMat);
   }
 
   _makeNepaPole(x, z, rotY = 0, rural = false, hasTransformer = false) {
@@ -83,9 +90,8 @@ export default class StreetFurniture {
     g.add(arm);
 
     const insGeo = new THREE.CylinderGeometry(0.055, 0.055, 0.16, 6);
-    const insMat = new THREE.MeshStandardMaterial({ color: '#b71c1c', roughness: 0.35 });
     for (const ix of [-0.68, 0, 0.68]) {
-      const ins = new THREE.Mesh(insGeo, insMat);
+      const ins = new THREE.Mesh(insGeo, this._insMat);
       ins.position.set(ix, poleH - 0.38, 0);
       g.add(ins);
     }
@@ -98,6 +104,7 @@ export default class StreetFurniture {
 
     g.position.set(x, 0, z);
     g.rotation.y = rotY;
+    this.colliders.push({ x, z, w: 0.5, d: 0.5, h: poleH, rotY: 0, kind: 'pole' });
     return g;
   }
 
@@ -113,8 +120,8 @@ export default class StreetFurniture {
 
   _makeLagosBusStop(x, z, rotY, stopInfo) {
     const g = new THREE.Group();
-    const yellowMat = new THREE.MeshStandardMaterial({ color: '#FFD700', roughness: 0.45, metalness: 0.25 });
-    const greenMat  = new THREE.MeshStandardMaterial({ color: '#006837', roughness: 0.45, metalness: 0.2 });
+    const yellowMat = this._busYellowMat;
+    const greenMat  = this._busGreenMat;
 
     for (const px of [-2.0, 0, 2.0]) {
       const post = new THREE.Mesh(new THREE.CylinderGeometry(0.065, 0.075, 2.55, 7), this._ironMat);
@@ -217,11 +224,7 @@ export default class StreetFurniture {
     const arm = new THREE.Mesh(new THREE.BoxGeometry(0.08, 0.08, 1.35), this._ironMat);
     arm.position.set(0, 6.7, 0.62);
     g.add(arm);
-    const globeMat = new THREE.MeshStandardMaterial({
-      color: '#fff6d6', emissive: '#ffdf88', emissiveIntensity: 0, roughness: 0.2,
-    });
-    this._estateBulbs.push(globeMat);
-    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), globeMat);
+    const globe = new THREE.Mesh(new THREE.SphereGeometry(0.22, 8, 8), this._estateGlobeMat);
     globe.position.set(0, 6.55, 1.25);
     g.add(globe);
     g.position.set(x, 0.09, z);

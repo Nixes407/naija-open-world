@@ -426,6 +426,10 @@ class AssetManager {
   }
 
   createSignBoardTexture(title, subtitle, bg = '#006400', fg = '#FFFFFF', accent = '#FFD700') {
+    // Strip surrogate-pair emojis so 3D Canvas signs never render missing-glyph tofu boxes []
+    const clean = (str) => String(str || '').replace(/[\u{1F000}-\u{1FAFF}\u{2600}-\u{27BF}\uFE0F]/gu, '').replace(/\s+/g, ' ').trim();
+    const t = clean(title);
+    const s = clean(subtitle);
     const c = document.createElement('canvas');
     c.width = 512; c.height = 128;
     const ctx = c.getContext('2d');
@@ -435,13 +439,13 @@ class AssetManager {
     ctx.lineWidth = 6;
     ctx.strokeRect(5, 5, 502, 118);
     ctx.fillStyle = fg;
-    ctx.font = 'bold 40px Arial, sans-serif';
+    ctx.font = 'bold 38px Arial, sans-serif';
     ctx.textAlign = 'center';
     ctx.textBaseline = 'middle';
-    ctx.fillText(title, 256, 46);
+    ctx.fillText(t, 256, 46);
     ctx.fillStyle = accent;
-    ctx.font = 'bold 20px Arial, sans-serif';
-    ctx.fillText(subtitle, 256, 92);
+    ctx.font = 'bold 19px Arial, sans-serif';
+    ctx.fillText(s, 256, 92);
     const tex = new THREE.CanvasTexture(c);
     tex.colorSpace = THREE.SRGBColorSpace;
     tex.anisotropy = 4;
@@ -556,6 +560,227 @@ class AssetManager {
       scene,
       animations: animGltf.animations || [],
     };
+  }
+
+  /**
+   * Style ANY rigged Quaternius human (male or female) with bone-accurate
+   * natural melanin skin (face/neck/arms/hands), modest Nigerian clothing
+   * (Ankara/Polo/Uniform shirt + Trousers/Skirt + Shoes), realistic 3D hair
+   * mounted on the Head bone, and optional Lagos Hawker tray or Gele/Guard cap!
+   */
+  styleHumanRig(model, {
+    gender = 'male',
+    skinColor = '#5c341d',
+    shirtColor = '#1565c0',
+    shirtStyle = 'streetwear',
+    accentColor = '#ffd700',
+    pantsColor = '#1c2a3a',
+    shoeColor = '#1e1e22',
+    hairStyle = null,
+    hairColor = '#141110',
+    hatColor = null,
+    isGele = false,
+    isHawker = false,
+    castShadow = false,
+  } = {}) {
+    const isFemale = gender === 'female';
+    const skinMat = new THREE.MeshStandardMaterial({ color: skinColor, roughness: 0.68, metalness: 0.02 });
+    const shirtTex = this.getClothTexture(shirtStyle, shirtColor, accentColor);
+    const shirtMat = new THREE.MeshStandardMaterial({ map: shirtTex, color: '#ffffff', roughness: 0.78, metalness: 0.04 });
+    const pantsMat = new THREE.MeshStandardMaterial({ color: pantsColor, roughness: 0.86, metalness: 0.02 });
+    const shoesMat = new THREE.MeshStandardMaterial({ color: shoeColor, roughness: 0.62, metalness: 0.08 });
+    const hairMat  = new THREE.MeshStandardMaterial({ color: hairColor, roughness: 0.88, metalness: 0.02 });
+
+    let headBone = null;
+
+    model.traverse((obj) => {
+      if (obj.isBone && (obj.name === 'Head' || obj.name.toLowerCase() === 'head')) {
+        headBone = obj;
+      }
+      if (!obj.isMesh) return;
+      obj.castShadow = castShadow;
+      obj.receiveShadow = true;
+      obj.frustumCulled = false;
+
+      const nm = (obj.name || '').toLowerCase();
+      if (nm.includes('eye') && !nm.includes('eyebrow')) {
+        const origMap = obj.material?.map || null;
+        obj.material = new THREE.MeshStandardMaterial({ map: origMap, roughness: 0.25, metalness: 0.05 });
+        return;
+      }
+      if (nm.includes('eyebrow') || nm === 'face.001') {
+        obj.material = hairMat;
+        return;
+      }
+
+      if (obj.isSkinnedMesh && obj.geometry?.getIndex() && obj.skeleton?.bones?.length) {
+        // Bone-accurate clothing partition: Head/Neck/Forearms/Hands = Skin,
+        // Chest/Shoulders/UpperArms = Shirt, Pelvis/Thighs/Calves = Trousers, Feet = Shoes!
+        const geom = obj.geometry.clone();
+        const index = geom.getIndex();
+        const skinIdx = geom.getAttribute('skinIndex');
+        const skinWgt = geom.getAttribute('skinWeight');
+        const bones = obj.skeleton.bones;
+
+        const boneToGroup = bones.map((b) => {
+          const bn = (b.name || '').toLowerCase();
+          if (bn.includes('foot') || bn.includes('ball')) return 3;
+          if (bn.includes('pelvis') || bn.includes('thigh') || bn.includes('calf')) return 2;
+          if (
+            bn.includes('spine') ||
+            bn.includes('clavicle') ||
+            bn.includes('upperarm') ||
+            bn.includes('shoulder')
+          ) return 1;
+          return 0; // head, neck, lowerarm, hand -> natural human skin!
+        });
+
+        const buckets = [[], [], [], []];
+        const triCount = index.count / 3;
+        for (let t = 0; t < triCount; t++) {
+          const i0 = index.getX(t * 3);
+          const i1 = index.getX(t * 3 + 1);
+          const i2 = index.getX(t * 3 + 2);
+          const scores = [0, 0, 0, 0];
+          for (const vi of [i0, i1, i2]) {
+            for (let k = 0; k < 4; k++) {
+              const w = skinWgt.getComponent(vi, k);
+              if (w <= 0) continue;
+              const bi = skinIdx.getComponent(vi, k);
+              const g = boneToGroup[bi] ?? 0;
+              scores[g] += w;
+            }
+          }
+          let best = 0;
+          if (scores[1] > scores[best]) best = 1;
+          if (scores[2] > scores[best]) best = 2;
+          if (scores[3] > scores[best]) best = 3;
+          buckets[best].push(i0, i1, i2);
+        }
+
+        const newIdx = new Uint32Array(index.count);
+        geom.clearGroups();
+        let offset = 0;
+        for (let g = 0; g < 4; g++) {
+          const arr = buckets[g];
+          if (arr.length === 0) continue;
+          newIdx.set(arr, offset);
+          geom.addGroup(offset, arr.length, g);
+          offset += arr.length;
+        }
+        geom.setIndex(new THREE.BufferAttribute(newIdx, 1));
+        obj.geometry = geom;
+        obj.material = [skinMat, shirtMat, pantsMat, shoesMat];
+      } else {
+        obj.material = skinMat;
+      }
+    });
+
+    // Attach realistic 3D hair, Nigerian Gele, Guard Cap & authentic Lagos Hawker Tray to the Head bone!
+    if (headBone) {
+      const decor = new THREE.Group();
+      decor.name = 'npc_head_decor';
+      const chosenHair = hairStyle || (isFemale ? 'braids' : 'fade');
+
+      if (isGele) {
+        const gMat = new THREE.MeshStandardMaterial({ color: hatColor || '#b71c1c', roughness: 0.48, metalness: 0.22 });
+        const goldBand = new THREE.MeshStandardMaterial({ color: '#d4af37', roughness: 0.35, metalness: 0.55 });
+        const wrap = new THREE.Mesh(new THREE.TorusGeometry(0.108, 0.04, 8, 14), gMat);
+        wrap.rotation.x = Math.PI / 2 - 0.16;
+        wrap.position.set(0, 0.155, -0.012);
+        decor.add(wrap);
+        const fan = new THREE.Mesh(new THREE.CylinderGeometry(0.145, 0.102, 0.10, 12), gMat);
+        fan.position.set(0, 0.20, -0.02);
+        fan.rotation.x = -0.14;
+        decor.add(fan);
+        const trim = new THREE.Mesh(new THREE.TorusGeometry(0.112, 0.01, 6, 14), goldBand);
+        trim.rotation.x = Math.PI / 2 - 0.16;
+        trim.position.set(0, 0.145, -0.008);
+        decor.add(trim);
+      } else if (hatColor) {
+        // Security Guard / LASTMA Cap + brim visor
+        const capMat = new THREE.MeshStandardMaterial({ color: hatColor, roughness: 0.55 });
+        const crown = new THREE.Mesh(new THREE.SphereGeometry(0.114, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), capMat);
+        crown.position.set(0, 0.128, -0.005);
+        decor.add(crown);
+        const brim = new THREE.Mesh(new THREE.BoxGeometry(0.16, 0.018, 0.10), capMat);
+        brim.position.set(0, 0.132, 0.115);
+        brim.rotation.x = 0.12;
+        decor.add(brim);
+      } else if (chosenHair === 'afro') {
+        const afro = new THREE.Mesh(new THREE.DodecahedronGeometry(isFemale ? 0.148 : 0.138, 1), hairMat);
+        afro.position.set(0, 0.145, -0.015);
+        afro.scale.set(1.06, 0.96, 1.05);
+        decor.add(afro);
+      } else if (chosenHair === 'braids' || chosenHair === 'wig') {
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.112, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.56), hairMat);
+        cap.position.set(0, 0.122, -0.008);
+        decor.add(cap);
+        const curtain = new THREE.Mesh(
+          new THREE.CylinderGeometry(0.112, 0.125, 0.25, 10, 1, true, Math.PI * 0.25, Math.PI * 1.5),
+          hairMat
+        );
+        curtain.position.set(0, 0.01, -0.018);
+        decor.add(curtain);
+      } else {
+        // Crisp Nigerian male fade / low-cut hairline
+        const cap = new THREE.Mesh(new THREE.SphereGeometry(0.109, 12, 8, 0, Math.PI * 2, 0, Math.PI * 0.52), hairMat);
+        cap.position.set(0, 0.126, -0.006);
+        cap.scale.set(1.02, 1.08, 1.04);
+        decor.add(cap);
+      }
+
+      // Authentic Lagos Street Hawker Showcase Tray (cloth osuka pad + stainless tray + Gala packs, soda bottles & Pure Water!)
+      if (isHawker) {
+        const trayG = new THREE.Group();
+        const padMat   = new THREE.MeshStandardMaterial({ color: '#c62828', roughness: 0.85 });
+        const steelMat = new THREE.MeshStandardMaterial({ color: '#cfd8dc', roughness: 0.3, metalness: 0.72 });
+        const galaMat  = new THREE.MeshStandardMaterial({ color: '#ffca28', roughness: 0.45 });
+        const cokeMat  = new THREE.MeshStandardMaterial({ color: '#d32f2f', roughness: 0.25 });
+        const fantaMat = new THREE.MeshStandardMaterial({ color: '#ff6f00', roughness: 0.25 });
+        const waterMat = new THREE.MeshStandardMaterial({ color: '#81d4fa', roughness: 0.18 });
+
+        // Rolled cloth head pad (osuka) sitting directly on head
+        const pad = new THREE.Mesh(new THREE.TorusGeometry(0.085, 0.024, 6, 12), padMat);
+        pad.rotation.x = Math.PI / 2;
+        pad.position.set(0, 0.215, -0.005);
+        trayG.add(pad);
+
+        // Wide rectangular hawker tray + raised rim
+        const base = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.032, 0.36), steelMat);
+        base.position.set(0, 0.245, -0.005);
+        trayG.add(base);
+        for (const rz of [-0.175, 0.165]) {
+          const rim = new THREE.Mesh(new THREE.BoxGeometry(0.52, 0.055, 0.018), steelMat);
+          rim.position.set(0, 0.27, rz);
+          trayG.add(rim);
+        }
+        // Visible goods: 3 Gala sausage packs + 4 cold soda bottles + 3 Pure Water sachets!
+        for (let g = 0; g < 3; g++) {
+          const pack = new THREE.Mesh(new THREE.BoxGeometry(0.11, 0.045, 0.09), galaMat);
+          pack.position.set(-0.15 + g * 0.14, 0.285, 0.07);
+          trayG.add(pack);
+        }
+        for (let b = 0; b < 4; b++) {
+          const bot = new THREE.Mesh(
+            new THREE.CylinderGeometry(0.024, 0.026, 0.14, 6),
+            b % 2 === 0 ? cokeMat : fantaMat
+          );
+          bot.position.set(-0.16 + b * 0.105, 0.33, -0.07);
+          trayG.add(bot);
+        }
+        for (let w = 0; w < 2; w++) {
+          const pw = new THREE.Mesh(new THREE.BoxGeometry(0.10, 0.05, 0.09), waterMat);
+          pw.position.set(0.14, 0.285 + w * 0.048, 0.06);
+          trayG.add(pw);
+        }
+        this.batchStaticGroup(trayG, { quadrants: false });
+        decor.add(trayG);
+      }
+
+      headBone.add(decor);
+    }
+    return model;
   }
 
   /**

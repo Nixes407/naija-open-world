@@ -211,48 +211,45 @@ export default class TrafficAndCrowds {
         const skinHex = SKIN_TONES[i % SKIN_TONES.length];
         const clothHex = NPC_OUTFIT_COLORS[i % NPC_OUTFIT_COLORS.length];
         const isLastma = i === 0 || i === 7;
-        const shirtCol = new THREE.Color(isLastma ? '#F9A825' : clothHex);
-        const skinCol = new THREE.Color(skinHex);
+        const isHawker = i === 2 || i === 5 || i === 9;
+        const styles = ['ankara', 'streetwear', 'agbada', 'suit'];
+        const pantsPalette = ['#1c2838', '#232328', '#2f2722', '#172c40', '#2b2434'];
 
-        model.traverse((obj) => {
-          if (!obj.isMesh) return;
-          obj.castShadow = false; // Zero shadow map spike for mobile 60fps!
-          obj.receiveShadow = true;
-          const nm = (obj.name || '').toLowerCase();
-          if (nm.includes('eye')) return;
-          const mat = obj.material ? obj.material.clone() : new THREE.MeshStandardMaterial();
-          if (isFemale && nm.includes('superhero')) {
-            // Preserve crisp baked Nigerian Ankara blouse + Indigo jeans + warm melanin skin!
-            mat.color = new THREE.Color('#ffffff').lerp(shirtCol, 0.08);
-          } else {
-            mat.color = nm.includes('head') ? skinCol : shirtCol;
-          }
-          mat.roughness = 0.72;
-          obj.material = mat;
+        assets.styleHumanRig(model, {
+          gender: isFemale ? 'female' : 'male',
+          skinColor: skinHex,
+          shirtColor: isLastma ? '#F9A825' : clothHex,
+          shirtStyle: isLastma ? 'streetwear' : styles[i % styles.length],
+          accentColor: '#FFD700',
+          pantsColor: isLastma ? '#4a1c1c' : pantsPalette[i % pantsPalette.length],
+          shoeColor: i % 3 === 0 ? '#e8eaed' : '#1b1b1f',
+          hairStyle: isFemale ? (i % 4 === 1 ? 'afro' : 'braids') : (i % 4 === 0 ? 'afro' : 'fade'),
+          hatColor: isLastma ? '#7b1fa2' : null,
+          isGele: isFemale && !isHawker && i % 4 === 3,
+          isHawker,
+          castShadow: false,
         });
 
         wrapper.add(model);
-
-        // Optional Lagos Gele / Gala-Pure-Water Head Tray accessory on hawker slots!
         let tray = null;
-        if (i === 2 || i === 5 || i === 9) {
-          tray = new THREE.Mesh(
-            new THREE.CylinderGeometry(0.28, 0.24, 0.14, 10),
-            new THREE.MeshStandardMaterial({ color: i % 2 === 0 ? '#FFD600' : '#29B6F6', roughness: 0.45 })
-          );
-          tray.position.set(0, targetH + 0.08, 0);
-          wrapper.add(tray);
-        }
 
         const mixer = new THREE.AnimationMixer(model);
-        const walkClip =
-          animations.find((c) => /walk_loop|walk$/i.test(c.name)) ||
-          animations.find((c) => /walk/i.test(c.name)) ||
+        const rawWalk =
+          animations.find((c) => /^walk_loop$|^walk$/i.test(c.name)) ||
+          animations.find((c) => /walk/i.test(c.name) && !/crouch/i.test(c.name)) ||
           animations[0];
-        const idleClip =
-          animations.find((c) => /idle_loop|idle$/i.test(c.name)) ||
-          animations.find((c) => /idle/i.test(c.name)) ||
-          walkClip;
+        const rawIdle =
+          animations.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
+          animations.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
+          rawWalk;
+        const stripRoot = (c) => {
+          if (!c) return null;
+          const cl = c.clone();
+          cl.tracks = cl.tracks.filter((tr) => tr.name !== 'root.position');
+          return cl;
+        };
+        const walkClip = stripRoot(rawWalk);
+        const idleClip = stripRoot(rawIdle);
 
         const walkAction = walkClip ? mixer.clipAction(walkClip) : null;
         const idleAction = idleClip ? mixer.clipAction(idleClip) : null;

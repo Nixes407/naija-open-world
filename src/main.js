@@ -76,7 +76,7 @@ const hudStats = document.getElementById('hud-stats');
 
 const renderer = new Renderer(canvas);
 const input = new InputManager(canvas);
-const time = new TimeSystem({ startHour: 6, timeScale: 1 });
+const time = new TimeSystem({ startHour: 10.5, timeScale: 1 });
 const mobileControls = new MobileControls();
 const player = new CharacterController({
   renderer, input, mobileControls,
@@ -192,6 +192,9 @@ const economySystem = new EconomySystem(renderer.scene, playerState, {
   onToast: (msg) => missionSystem.showToast(msg),
   getDistrictName: () => worldBuilder.getDistrictAt(player.position.x, player.position.z),
 });
+// Register 100% solid physics colliders for all Bank Compounds, Mama Put Bukas, Shops & Billboards!
+collisionSystem.buildFurnitureColliders(economySystem.colliders);
+collisionSystem.buildFurnitureColliders(lagosBillboards.userData?.colliders || []);
 const housingSystem = new HousingSystem(renderer.scene, playerState, {
   onToast: (msg) => missionSystem.showToast(msg),
   onOpenWardrobe: async () => {
@@ -416,6 +419,11 @@ function frame(now) {
     drivingSystem.update(dt);
   } else {
     player.update(dt, env);
+    collisionSystem.resolvePlayerCapsule(player.body, 0.42);
+    player.position.x = player.body.position.x;
+    player.position.z = player.body.position.z;
+    player.mesh.position.x = player.position.x;
+    player.mesh.position.z = player.position.z;
     drivingSystem.update(dt);
   }
 

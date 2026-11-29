@@ -232,31 +232,31 @@ export default class MissionSystem {
         model.scale.setScalar(targetH / rawH);
         model.position.y = -box.min.y * (targetH / rawH);
 
-        const outfitCol = new THREE.Color(cfg.outfitColor);
-        const skinCol = new THREE.Color(cfg.skinColor);
-        model.traverse((o) => {
-          if (!o.isMesh) return;
-          o.castShadow = false;
-          o.receiveShadow = true;
-          const nm = (o.name || '').toLowerCase();
-          if (nm.includes('eye')) return;
-          const mat = o.material ? o.material.clone() : new THREE.MeshStandardMaterial();
-          if (cfg.gender === 'female' && nm.includes('superhero')) {
-            mat.color = new THREE.Color('#ffffff').lerp(outfitCol, 0.42);
-          } else {
-            mat.color = nm.includes('head') ? skinCol : outfitCol;
-          }
-          mat.roughness = 0.68;
-          o.material = mat;
+        assets.styleHumanRig(model, {
+          gender: cfg.gender,
+          skinColor: cfg.skinColor || '#5c341d',
+          shirtColor: cfg.outfitColor || '#1565c0',
+          shirtStyle: cfg.gender === 'female' ? 'ankara' : 'suit',
+          accentColor: '#FFD700',
+          pantsColor: '#1b2432',
+          shoeColor: '#18181b',
+          hairStyle: cfg.gender === 'female' ? 'braids' : 'fade',
+          isGele: cfg.gender === 'female',
+          hatColor: cfg.gender === 'female' ? '#b71c1c' : null,
+          castShadow: false,
         });
 
         anchor.add(model);
         const mixer = new THREE.AnimationMixer(model);
-        const idleClip =
-          animations.find((c) => /idle_loop|idle$/i.test(c.name)) ||
-          animations.find((c) => /idle/i.test(c.name)) ||
+        const rawIdle =
+          animations.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
+          animations.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
           animations[0];
-        if (idleClip) mixer.clipAction(idleClip).play();
+        if (rawIdle) {
+          const clip = rawIdle.clone();
+          clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
+          mixer.clipAction(clip).play();
+        }
         entry.mixer = mixer;
       }).catch(() => {});
     }
