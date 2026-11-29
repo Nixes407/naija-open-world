@@ -27,6 +27,8 @@ import MissionSystem from './systems/MissionSystem.js';
 import EconomySystem, { LAGOS_ECONOMY_SPOTS } from './systems/EconomySystem.js';
 import HousingSystem from './systems/HousingSystem.js';
 import DrivingAndPoliceSystem from './systems/DrivingAndPoliceSystem.js';
+import InventorySystem from './systems/InventorySystem.js';
+import PhoneUI from './ui/PhoneUI.js';
 import {
   hasBananaIslandAccess,
   LAGOS_MAP_CONFIG,
@@ -237,12 +239,113 @@ const drivingSystem = new DrivingAndPoliceSystem({
   onToast: (msg) => missionSystem.showToast(msg),
 });
 
+// ── Realistic Clothing-Pocket & Wearable-Bag Inventory System ──
+const inventorySystem = new InventorySystem(playerState, player, {
+  onToast: (msg) => missionSystem.showToast(msg),
+});
+economySystem.setInventory(inventorySystem);
+const syncBagBadge = () => {
+  const cap = inventorySystem.getCapacity();
+  mobileControls.updateBagCounter(cap.usedSlots, cap.totalSlots);
+  statsHUD.updateBagCounter(cap.usedSlots, cap.totalSlots);
+};
+inventorySystem.onChange(syncBagBadge);
+syncBagBadge();
+
+// ── Sleek GTA V-Style Naija Smartphone Hub (Rides, Jobs, Cars, Map, Bag, Ad Rates) ──
+const phoneUI = new PhoneUI({
+  playerState,
+  regionHUD,
+  missionSystem,
+  drivingSystem,
+  miniMap,
+  inventorySystem,
+  statsHUD,
+  cloudSave,
+  getDistrictName: () => worldBuilder.getDistrictAt(player.position.x, player.position.z),
+  getTimeText: () => time.formatTime(),
+  onToast: (msg) => missionSystem.showToast(msg),
+});
+
+// ── Unified Contextual ACT Resolver (Dynamic ACT button + Desktop [E]) ──
+let activeInteraction = null;
+function resolveActiveInteraction() {
+  const candidates = [
+    drivingSystem.getNearbyPrompt(),
+    missionSystem.getNearbyPrompt(),
+    economySystem.getNearbyPrompt(),
+    housingSystem.getNearbyPrompt(),
+  ].filter(Boolean);
+  candidates.sort((a, b) => (a.dist ?? 99) - (b.dist ?? 99));
+  activeInteraction = candidates[0] || null;
+  mobileControls.setActionContext(activeInteraction);
+  statsHUD.setActionContext(activeInteraction);
+}
+
+function triggerContextualAct() {
+  if (activeInteraction?.trigger) {
+    activeInteraction.trigger();
+  }
+}
+
+// ── Combat / Fight Action (3D Punch Combo + Street Brawl Detection) ──
+let lastFightToastAt = 0;
+function triggerFightAction() {
+  if (drivingSystem.isDriving() || transportSystem.isRiding()) return;
+  if (!player.triggerFight()) return;
+  if (playerState?.get?.('name')) {
+    playerState.modStat('energy', -2);
+    miniMap.refreshBars();
+  }
+  // Check if player swung within melee range of a pedestrian or parked car
+  const p = player.position;
+  let hitSomeone = false;
+  for (const npc of (trafficAndCrowds._npcPool || [])) {
+    if (!npc.anchor || !npc.wrapper.visible) continue;
+    if (Math.hypot(p.x - npc.anchor.x, p.z - npc.anchor.z) < 2.6) {
+      // Knock pedestrian back & reverse their walk!
+      npc.anchor.dirX = -npc.anchor.dirX;
+      npc.anchor.dirZ = -npc.anchor.dirZ;
+      hitSomeone = true;
+      break;
+    }
+  }
+  if (hitSomeone) {
+    drivingSystem.addWantedStar('Lagos Street Fight Reported!');
+  } else if (performance.now() - lastFightToastAt > 2500) {
+    lastFightToastAt = performance.now();
+  }
+}
+
+mobileControls.setHandlers({
+  onAct: () => triggerContextualAct(),
+  onFight: () => triggerFightAction(),
+  onPhone: () => phoneUI.toggle(),
+  onBag: () => inventorySystem.toggle(),
+});
+
+statsHUD.setHandlers({
+  onFullscreen: () => fullscreen.toggle(),
+  onPhone: () => phoneUI.toggle(),
+  onBag: () => inventorySystem.toggle(),
+  onFight: () => triggerFightAction(),
+  onAct: () => triggerContextualAct(),
+});
+
+window.addEventListener('keydown', (e) => {
+  const tag = (document.activeElement?.tagName || '').toLowerCase();
+  if (tag === 'input' || tag === 'textarea') return;
+  if (e.code === 'KeyE') triggerContextualAct();
+  else if (e.code === 'KeyQ') triggerFightAction();
+});
+
 // Debug handle from the browser console:
 window.Naija = {
   renderer, input, time, player, mobileControls,
   worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, lagosBillboards, assets,
   playerState, cloudSave, statsHUD, miniMap, regionHUD, transportSystem,
-  missionSystem, economySystem, housingSystem, drivingSystem,
+  missionSystem, economySystem, housingSystem, drivingSystem, inventorySystem, phoneUI,
+  triggerContextualAct, triggerFightAction,
   regions: LAGOS_REGIONS,
 };
 
@@ -479,6 +582,7 @@ function frame(now) {
   missionSystem.update(dt, player.position);
   economySystem.update(player.position, dt);
   housingSystem.update(player.position);
+  resolveActiveInteraction();
 
   // Silent background Supabase Cloud Auto-Sync every 45s once character is active
   if (hasCreatedCharacter) {

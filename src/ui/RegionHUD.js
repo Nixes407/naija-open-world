@@ -265,38 +265,9 @@ export default class RegionHUD {
     return b;
   }
 
-  /** Shows the crisp GTA-style Region Entry Banner for exactly 2 seconds (2000ms)! */
-  showRegionBanner(reg, customSubtitle = null) {
-    if (!this._toast || !reg) return;
-    const color = reg.accentColor || reg.badgeColor || '#FFD700';
-    const sub = customSubtitle || `⚡ ${reg.power.band} (${reg.power.hoursPerDay})  •  ${reg.access.badge}`;
-    this._toast.style.borderColor = color;
-    this._toast.innerHTML = `
-      <div style="font-size:10px;letter-spacing:1.6px;font-weight:700;color:#9eb0cc;text-transform:uppercase">ENTERING REGION</div>
-      <div style="font-size:18px;font-weight:900;color:${color};letter-spacing:0.4px">${reg.tier.toUpperCase()}</div>
-      <div style="font-size:12px;font-weight:700;color:#f5f7fb">${reg.name}</div>
-      <div style="font-size:10.5px;color:#b8c7de;margin-top:2px">${sub}</div>
-    `;
-    this._toast.style.display = 'flex';
-    // Trigger smooth fade-in
-    requestAnimationFrame(() => {
-      if (!this._toast) return;
-      this._toast.style.opacity = '1';
-      this._toast.style.transform = 'translate(-50%, 0px)';
-    });
-
-    if (this._toastTimer) clearTimeout(this._toastTimer);
-    // Disappear cleanly after 2 seconds (2000ms)!
-    this._toastTimer = setTimeout(() => {
-      if (!this._toast) return;
-      this._toast.style.opacity = '0';
-      this._toast.style.transform = 'translate(-50%, -12px)';
-      setTimeout(() => {
-        if (this._toast && this._toast.style.opacity === '0') {
-          this._toast.style.display = 'none';
-        }
-      }, 260);
-    }, 2000);
+  /** Region/Band entry notifications disabled — players check their Region/Town inside the GPS Map! */
+  showRegionBanner() {
+    if (this._toast) this._toast.style.display = 'none';
   }
 
   _renderModalContent() {
@@ -598,7 +569,8 @@ export default class RegionHUD {
   }
 
   show() {
-    if (this._pill) this._pill.style.display = 'flex';
+    // Region pill hidden per clean GTA HUD — open Map (M / Radar) to check region, or Phone -> Rides to book transport!
+    if (this._pill) this._pill.style.display = 'none';
     this.update(true, 0);
   }
 

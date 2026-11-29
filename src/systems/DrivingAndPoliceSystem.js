@@ -249,62 +249,10 @@ export default class DrivingAndPoliceSystem {
   _buildUI() {
     if (typeof document === 'undefined') return;
 
-    // 1. Compact "🚗 Garage" Button (top-right side of Jobs pill)
-    const gBtn = document.createElement('button');
-    gBtn.id = 'lagos-garage-btn';
-    gBtn.type = 'button';
-    gBtn.textContent = '▸ Cars';
-    Object.assign(gBtn.style, {
-      position: 'fixed',
-      top: '90px',
-      left: 'calc(50% + 92px)',
-      transform: 'translateX(-50%)',
-      zIndex: '1850',
-      padding: '5px 11px',
-      borderRadius: '999px',
-      border: '1px solid rgba(41, 182, 246, 0.55)',
-      background: 'rgba(12, 18, 30, 0.84)',
-      color: '#4fc3f7',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '11.5px',
-      fontWeight: '800',
-      cursor: 'pointer',
-      boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
-    });
-    gBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.openGarageModal();
-    });
-    document.body.appendChild(gBtn);
-
-    // 2. Proximity "🔑 Drive [Vehicle] (F)" Button
-    const enterBtn = document.createElement('button');
-    enterBtn.id = 'lagos-enter-car-btn';
-    enterBtn.type = 'button';
-    Object.assign(enterBtn.style, {
-      position: 'fixed',
-      bottom: '84px',
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: '1960',
-      display: 'none',
-      padding: '9px 18px',
-      borderRadius: '999px',
-      border: '2px solid #FFD700',
-      background: 'rgba(16, 22, 34, 0.94)',
-      color: '#FFD700',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '12.5px',
-      fontWeight: '800',
-      cursor: 'pointer',
-      boxShadow: '0 6px 22px rgba(0,0,0,0.5)',
-    });
-    enterBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (this._nearVehicle) this.enterVehicle(this._nearVehicle);
-    });
-    document.body.appendChild(enterBtn);
-    this._enterBtn = enterBtn;
+    // Top "Cars" button & floating center "Drive [Vehicle]" prompt removed:
+    //   - Garage opens from Naija Smartphone (PHONE -> GARAGE)
+    //   - Entering/exiting a nearby vehicle updates the contextual ACT button!
+    this._enterBtn = null;
 
     // 3. Dedicated Mobile/Touch Driving Controls Pad (shows ONLY while driving!)
     const pad = document.createElement('div');
@@ -579,14 +527,7 @@ export default class DrivingAndPoliceSystem {
         }
       }
       this._nearVehicle = closest;
-      if (this._enterBtn) {
-        if (closest && !this._modalOpen) {
-          this._enterBtn.textContent = `🔑 Drive ${closest.spec.name} [F]`;
-          this._enterBtn.style.display = 'block';
-        } else {
-          this._enterBtn.style.display = 'none';
-        }
-      }
+      this._nearVehicleDist = closest ? bestD : Infinity;
       return;
     }
 
@@ -656,5 +597,31 @@ export default class DrivingAndPoliceSystem {
     if (this._speedBadge) {
       this._speedBadge.textContent = `${Math.round(Math.abs(v.speed) * 3.6)} km/h`;
     }
+  }
+
+  getNearbyPrompt() {
+    if (this.activeVehicle) {
+      return {
+        kind: 'exit_car',
+        label: 'EXIT',
+        sub: 'CAR',
+        color: 'linear-gradient(145deg, #dc2626, #ef4444)',
+        fg: '#ffffff',
+        border: '#fecaca',
+        dist: 0,
+        trigger: () => this.exitVehicle(),
+      };
+    }
+    if (!this._nearVehicle || this._modalOpen || this.transportSystem?.isRiding?.()) return null;
+    return {
+      kind: 'drive',
+      label: 'DRIVE',
+      sub: (this._nearVehicle.spec?.type || 'CAR').toUpperCase(),
+      color: 'linear-gradient(145deg, #0284c7, #38bdf8)',
+      fg: '#ffffff',
+      border: '#bae6fd',
+      dist: this._nearVehicleDist ?? 4,
+      trigger: () => this.enterVehicle(this._nearVehicle),
+    };
   }
 }

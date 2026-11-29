@@ -120,33 +120,8 @@ export default class HousingSystem {
   _buildUI() {
     if (typeof document === 'undefined') return;
 
-    const btn = document.createElement('button');
-    btn.id = 'lagos-housing-prompt';
-    btn.type = 'button';
-    Object.assign(btn.style, {
-      position: 'fixed',
-      bottom: '226px',
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: '1930',
-      display: 'none',
-      padding: '9px 17px',
-      borderRadius: '999px',
-      border: '2px solid #FFD700',
-      background: 'rgba(24, 18, 6, 0.94)',
-      color: '#FFD700',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '12.5px',
-      fontWeight: '800',
-      cursor: 'pointer',
-      boxShadow: '0 8px 24px rgba(255, 215, 0, 0.3)',
-    });
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (this._nearProp) this.openPropertyModal(this._nearProp);
-    });
-    document.body.appendChild(btn);
-    this._promptBtn = btn;
+    // Floating center prompt removed — HousingSystem feeds the contextual ACT button!
+    this._promptBtn = null;
 
     const modal = document.createElement('div');
     modal.id = 'lagos-housing-modal';
@@ -297,14 +272,21 @@ export default class HousingSystem {
       if (d < bestD) { bestD = d; best = p; }
     }
     this._nearProp = best;
-    if (this._promptBtn) {
-      if (best && !this._modalOpen) {
-        const owned = this.hasAccess(best.id);
-        this._promptBtn.textContent = owned ? `🏠 Enter Safehouse: ${best.name}` : `🏠 Rent / Buy: ${best.name}`;
-        this._promptBtn.style.display = 'block';
-      } else {
-        this._promptBtn.style.display = 'none';
-      }
-    }
+    this._nearPropDist = best ? bestD : Infinity;
+  }
+
+  getNearbyPrompt() {
+    if (!this._nearProp || this._modalOpen) return null;
+    const owned = this.hasAccess(this._nearProp.id);
+    return {
+      kind: 'house',
+      label: owned ? 'HOME' : 'HOUSE',
+      sub: owned ? 'ENTER' : 'RENT',
+      color: 'linear-gradient(145deg, #b45309, #f59e0b)',
+      fg: '#ffffff',
+      border: '#fde68a',
+      dist: this._nearPropDist ?? 6,
+      trigger: () => this.openPropertyModal(this._nearProp),
+    };
   }
 }

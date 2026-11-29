@@ -6,33 +6,11 @@ export default class FullscreenManager {
   }
 
   _buildButton() {
+    // Hidden — Fullscreen is cleanly docked inside the top-right GTA HUD strip (no floating top-center box!)
     this.btn = document.createElement('div');
     this.btn.id = 'fullscreen-btn';
-    Object.assign(this.btn.style, {
-      position:       'fixed',
-      top:            '12px',
-      // Center horizontally
-      left:           '50%',
-      transform:      'translateX(-50%)',
-      width:          '40px',
-      height:         '40px',
-      borderRadius:   '8px',
-      background:     'rgba(0,0,0,0.55)',
-      border:         '1px solid rgba(255,255,255,0.25)',
-      color:          '#FFD700',
-      display:        'flex',
-      alignItems:     'center',
-      justifyContent: 'center',
-      fontSize:       '20px',
-      cursor:         'pointer',
-      zIndex:         '10002',
-      pointerEvents:  'auto',
-      touchAction:    'none',
-      userSelect:     'none',
-      transition:     'background 0.2s',
-    });
+    this.btn.style.display = 'none';
     this.btn.textContent = 'FS';
-    this.btn.title = 'Toggle Fullscreen';
     document.body.appendChild(this.btn);
   }
 

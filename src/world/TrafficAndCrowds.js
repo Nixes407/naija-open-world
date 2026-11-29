@@ -118,33 +118,8 @@ export default class TrafficAndCrowds {
   }
 
   _buildChatterPill() {
-    if (typeof document === 'undefined') return;
-    const el = document.createElement('div');
-    el.id = 'lagos-street-vibe';
-    Object.assign(el.style, {
-      position: 'fixed',
-      left: '50%',
-      top: '18px',
-      transform: 'translateX(-50%)',
-      zIndex: '1700',
-      maxWidth: 'min(380px, 68vw)',
-      padding: '6px 14px',
-      borderRadius: '4px',
-      borderLeft: '3px solid #FFD700',
-      background: 'rgba(8, 12, 20, 0.78)',
-      color: '#f8fafc',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '11.5px',
-      fontWeight: '600',
-      letterSpacing: '0.02em',
-      lineHeight: '1.35',
-      boxShadow: '0 4px 16px rgba(0,0,0,0.45)',
-      pointerEvents: 'none',
-      opacity: '0',
-      transition: 'opacity 0.35s ease',
-    });
-    document.body.appendChild(el);
-    this._chatterEl = el;
+    // Removed floating street chatter banner for an unobstructed GTA screen.
+    this._chatterEl = null;
   }
 
   _makeTrafficVehicle(type, idx) {

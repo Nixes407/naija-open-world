@@ -34,10 +34,20 @@ const FOOD_MENU = [
 ];
 
 const SHOP_MENU = [
-  { id: 'clinic_pack', icon: '🩺', name: 'Lagos Pharmacy Wellness Pack',  price: 6000,  effects: { health: 60, energy: 45 }, credit: 0,  desc: '+60 Health · +45 Energy' },
-  { id: 'tech_course', icon: '💻', name: 'Yaba Coding & Business Course', price: 12000, effects: { education: 15, sanity: -5 }, credit: 12, desc: '+15 Education · +12 Credit Score' },
-  { id: 'ankara_fit',  icon: '🧥', name: 'Original Hollandis Ankara Fit', price: 24000, effects: { reputation: 14, streetCred: 8, sanity: 12 }, credit: 10, desc: '+14 Rep · +8 Street Cred · +10 Credit' },
-  { id: 'vi_suit',     icon: '👔', name: 'Executive Tailor Bespoke Suit', price: 65000, effects: { reputation: 24, education: 5 }, credit: 20, desc: '+24 VIP Rep · +20 Credit Score' },
+  // Wearable Bags (expand your carry capacity beyond your clothing pockets!)
+  { id: 'bag_sling',     icon: '🎒', name: 'Crossbody Street Sling (+4 Slots)', price: 8500,  bagId: 'sling_bag',     desc: 'Wearable shoulder sling · +4 inventory slots' },
+  { id: 'bag_backpack',  icon: '🎒', name: 'Lagos Tech Backpack (+8 Slots)',    price: 18000, bagId: 'backpack',      desc: 'Worn on your back · +8 inventory slots' },
+  { id: 'bag_ghana',     icon: '🧳', name: 'Ghana-Must-Go Duffel (+14 Slots)',  price: 35000, bagId: 'ghana_must_go', desc: 'Heavy Lagos market pack · +14 inventory slots' },
+
+  // Pocketed Outfits (each outfit gives its realistic pocket count!)
+  { id: 'casual_jeans',  icon: '👖', name: 'Ikeja Denim Jeans & Polo (4 Pockets)', price: 11000, outfitId: 'casual_jeans',  effects: { reputation: 6 }, desc: '4 real jeans pockets · +6 Rep' },
+  { id: 'cargo_hustler', icon: '🧥', name: 'Oshodi Cargo Pants & Jacket (6 Pockets)', price: 16500, outfitId: 'cargo_hustler', effects: { reputation: 8, streetCred: 6 }, desc: '6 cargo pockets · +8 Rep · +6 Cred' },
+  { id: 'ankara_fit',    icon: '🧥', name: 'Original Hollandis Ankara (3 Pockets)', price: 24000, outfitId: 'ankara_fit',    effects: { reputation: 14, streetCred: 8, sanity: 12 }, credit: 10, desc: '3 pockets · +14 Rep · +10 Credit' },
+  { id: 'vi_suit',       icon: '👔', name: 'Executive Bespoke Suit (5 Pockets)',    price: 65000, outfitId: 'vi_suit',       effects: { reputation: 24, education: 5 }, credit: 20, desc: '5 suit pockets · +24 Rep · +20 Credit' },
+
+  // Consumables & Education
+  { id: 'clinic_pack',   icon: '🩺', name: 'Lagos Pharmacy Wellness Pack',      price: 6000,  packable: true, effects: { health: 60, energy: 45 }, credit: 0, desc: '+60 Health · +45 Energy (Pack or Use)' },
+  { id: 'tech_course',   icon: '💻', name: 'Yaba Coding & Business Course',     price: 12000, effects: { education: 15, sanity: -5 }, credit: 12, desc: '+15 Education · +12 Credit Score' },
 ];
 
 export default class EconomySystem {
@@ -61,9 +71,15 @@ export default class EconomySystem {
 
     this._npcMixers = [];
     this._nearSpot = null;
+    this._nearSpotDist = Infinity;
     this._modalOpen = false;
+    this._inventory = null;
     this._build3DSpots();
     this._buildUI();
+  }
+
+  setInventory(inv) {
+    this._inventory = inv;
   }
 
   _build3DSpots() {
@@ -610,33 +626,8 @@ export default class EconomySystem {
   _buildUI() {
     if (typeof document === 'undefined') return;
 
-    const btn = document.createElement('button');
-    btn.id = 'lagos-economy-prompt';
-    btn.type = 'button';
-    Object.assign(btn.style, {
-      position: 'fixed',
-      bottom: '180px',
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: '1940',
-      display: 'none',
-      padding: '9px 17px',
-      borderRadius: '999px',
-      border: '2px solid #29b6f6',
-      background: 'rgba(10, 20, 36, 0.94)',
-      color: '#ffffff',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '12.5px',
-      fontWeight: '800',
-      cursor: 'pointer',
-      boxShadow: '0 8px 24px rgba(41, 182, 246, 0.35)',
-    });
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (this._nearSpot) this.openSpotModal(this._nearSpot);
-    });
-    document.body.appendChild(btn);
-    this._promptBtn = btn;
+    // Floating center prompt removed — EconomySystem feeds the contextual ACT button!
+    this._promptBtn = null;
 
     const modal = document.createElement('div');
     modal.id = 'lagos-economy-modal';
@@ -658,17 +649,59 @@ export default class EconomySystem {
     this._modal = modal;
   }
 
-  buyItem(item) {
+  buyItem(item, packIntoInventory = false) {
     if (!this.playerState?.canAfford(item.price)) {
-      this.onToast(`❌ Insufficient cash! You need ₦${item.price.toLocaleString()}.`);
+      this.onToast(`Insufficient cash! You need ₦${item.price.toLocaleString()}.`);
       return false;
     }
+
+    // Wearable Bag purchase
+    if (item.bagId && this._inventory) {
+      if (this._inventory.hasBag(item.bagId)) {
+        this._inventory.equipBag(item.bagId);
+        return true;
+      }
+      this.playerState.spend(item.price);
+      this._inventory.unlockAndEquipBag(item.bagId);
+      this.onToast(`Equipped ${item.name}!`);
+      return true;
+    }
+
+    // Pocketed Outfit purchase
+    if (item.outfitId && this._inventory) {
+      if (this._inventory.hasOutfit(item.outfitId)) {
+        this._inventory.equipOutfit(item.outfitId);
+        return true;
+      }
+      this.playerState.spend(item.price);
+      this._inventory.unlockAndEquipOutfit(item.outfitId);
+      for (const [k, delta] of Object.entries(item.effects || {})) this.playerState.modStat(k, delta);
+      if (item.credit) this.playerState.modCreditScore(item.credit);
+      this.onToast(`Bought & equipped ${item.name}!`);
+      return true;
+    }
+
+    // Pack consumable into realistic Clothing Pockets / Carried Bag!
+    if (packIntoInventory && this._inventory) {
+      const added = this._inventory.addItem({
+        id: item.id,
+        name: item.name,
+        category: 'consumable',
+        desc: item.desc,
+        effects: item.effects,
+      });
+      if (!added.ok) return false;
+      this.playerState.spend(item.price);
+      this.onToast(`Packed ${item.name} into Pockets/Bag!`);
+      return true;
+    }
+
     this.playerState.spend(item.price);
     for (const [k, delta] of Object.entries(item.effects || {})) {
       this.playerState.modStat(k, delta);
     }
     if (item.credit) this.playerState.modCreditScore(item.credit);
-    this.onToast(`✅ Bought ${item.name} (${item.desc})!`);
+    this.onToast(`Bought ${item.name} (${item.desc})!`);
     return true;
   }
 
@@ -816,6 +849,13 @@ export default class EconomySystem {
       const list = document.createElement('div');
       Object.assign(list.style, { display: 'flex', flexDirection: 'column', gap: '7px' });
       for (const item of items) {
+        const canPack = spot.kind === 'food' || item.packable;
+        const ownedBag = item.bagId && this._inventory?.hasBag(item.bagId);
+        const ownedFit = item.outfitId && this._inventory?.hasOutfit(item.outfitId);
+        const primaryLabel = (ownedBag || ownedFit)
+          ? 'Equip'
+          : (spot.kind === 'food' ? `Eat ₦${item.price.toLocaleString()}` : `₦${item.price.toLocaleString()}`);
+
         const row = document.createElement('div');
         Object.assign(row.style, {
           display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px',
@@ -824,15 +864,21 @@ export default class EconomySystem {
         });
         row.innerHTML = `
           <div>
-            <div style="font-size:12.5px;font-weight:800">${item.icon} ${item.name}</div>
+            <div style="font-size:12.5px;font-weight:800">${item.name}</div>
             <div style="font-size:10.5px;color:#9eb0cc">${item.desc}</div>
           </div>
-          <button type="button" style="padding:7px 12px;border-radius:8px;border:none;background:#008751;color:#fff;font-weight:800;font-size:11.5px;cursor:pointer;white-space:nowrap">
-            ₦${item.price.toLocaleString()}
-          </button>
+          <div style="display:flex;gap:5px;flex-shrink:0">
+            <button data-act="buy" type="button" style="padding:7px 10px;border-radius:8px;border:none;background:#008751;color:#fff;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap">
+              ${primaryLabel}
+            </button>
+            ${canPack ? `<button data-act="pack" type="button" style="padding:7px 9px;border-radius:8px;border:1px solid #38bdf8;background:rgba(14,165,233,0.18);color:#38bdf8;font-weight:800;font-size:11px;cursor:pointer;white-space:nowrap">Pack</button>` : ''}
+          </div>
         `;
-        row.querySelector('button').addEventListener('click', () => {
-          if (this.buyItem(item)) this.openSpotModal(spot);
+        row.querySelector('[data-act="buy"]').addEventListener('click', () => {
+          if (this.buyItem(item, false)) this.openSpotModal(spot);
+        });
+        row.querySelector('[data-act="pack"]')?.addEventListener('click', () => {
+          if (this.buyItem(item, true)) this.openSpotModal(spot);
         });
         list.appendChild(row);
       }
@@ -864,13 +910,45 @@ export default class EconomySystem {
       if (d < bestD) { bestD = d; best = s; }
     }
     this._nearSpot = best;
-    if (this._promptBtn) {
-      if (best && !this._modalOpen) {
-        this._promptBtn.textContent = `${best.badge} — Open`;
-        this._promptBtn.style.display = 'block';
-      } else {
-        this._promptBtn.style.display = 'none';
-      }
+    this._nearSpotDist = best ? bestD : Infinity;
+  }
+
+  getNearbyPrompt() {
+    if (!this._nearSpot || this._modalOpen) return null;
+    const s = this._nearSpot;
+    if (s.kind === 'atm') {
+      return {
+        kind: 'bank',
+        label: 'BANK',
+        sub: (s.bankBrand || 'ATM').toUpperCase(),
+        color: 'linear-gradient(145deg, #dd4f05, #f97316)',
+        fg: '#ffffff',
+        border: '#fed7aa',
+        dist: this._nearSpotDist ?? 5,
+        trigger: () => this.openSpotModal(s),
+      };
     }
+    if (s.kind === 'food') {
+      return {
+        kind: 'food',
+        label: 'EAT',
+        sub: 'BUKA',
+        color: 'linear-gradient(145deg, #c2410c, #fb923c)',
+        fg: '#ffffff',
+        border: '#fed7aa',
+        dist: this._nearSpotDist ?? 5,
+        trigger: () => this.openSpotModal(s),
+      };
+    }
+    return {
+      kind: 'shop',
+      label: 'SHOP',
+      sub: 'BAGS/FIT',
+      color: 'linear-gradient(145deg, #0f766e, #14b8a6)',
+      fg: '#ffffff',
+      border: '#99f6e4',
+      dist: this._nearSpotDist ?? 5,
+      trigger: () => this.openSpotModal(s),
+    };
   }
 }

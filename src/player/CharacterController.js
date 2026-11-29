@@ -286,6 +286,7 @@ export class CharacterController {
       this._rigLoaded = true;
       this._rebuildHeadDecor();
       this._playAnim('Idle_Loop', 0.0);
+      this._mixer.update(0.05);
     } catch (err) {
       console.warn('Failed to load rigged character GLB:', err);
     }
@@ -740,6 +741,24 @@ export class CharacterController {
       this._mixer.update(safeDt);
     }
 
+    // 4b. Snappy 3D Combat Punch / Lunge Animation when Fight button is tapped!
+    if (this._fightTimer > 0) {
+      this._fightTimer = Math.max(0, this._fightTimer - safeDt);
+      const p = 1 - this._fightTimer / 0.34;
+      const swing = Math.sin(p * Math.PI);
+      const side = (this._fightCombo % 2 === 0) ? 1 : -1;
+      if (this._rigContainer) {
+        this._rigContainer.rotation.x = swing * 0.24;
+        this._rigContainer.rotation.z = side * swing * 0.28;
+        this._rigContainer.position.z = swing * 0.22;
+      }
+      if (this._fightTimer === 0 && this._rigContainer) {
+        this._rigContainer.rotation.x = 0;
+        this._rigContainer.rotation.z = 0;
+        this._rigContainer.position.z = 0;
+      }
+    }
+
     // 5. Smooth GTA V Over-the-Shoulder Third-Person Camera
     const pPos = this.position;
     const shoulderRight = new THREE.Vector3(
@@ -774,6 +793,19 @@ export class CharacterController {
 
     this.camera.position.copy(this._smoothCamPos);
     this.camera.lookAt(this._smoothLookAt);
+  }
+
+  triggerFight() {
+    if ((this._fightTimer ?? 0) > 0.08) return false;
+    this._fightCombo = ((this._fightCombo ?? 0) + 1) % 3;
+    this._fightTimer = 0.34;
+    // Slight forward combat step in player facing direction
+    if (this.body && this._rigContainer) {
+      const yaw = this._rigContainer.rotation.y;
+      this.body.velocity.x += Math.sin(yaw) * 2.8;
+      this.body.velocity.z += Math.cos(yaw) * 2.8;
+    }
+    return true;
   }
 
   getPosition() {

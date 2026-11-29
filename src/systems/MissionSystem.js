@@ -279,70 +279,18 @@ export default class MissionSystem {
   _buildUI() {
     if (typeof document === 'undefined') return;
 
-    // 1. Compact "💼 Contacts" HUD button (shows NPC bosses & requirements — NO remote accept!)
-    const btn = document.createElement('button');
-    btn.id = 'lagos-hustle-btn';
-    btn.type = 'button';
-    btn.textContent = '★ Jobs & NPCs';
-    Object.assign(btn.style, {
-      position: 'fixed',
-      top: '90px',
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: '1850',
-      padding: '5px 13px',
-      borderRadius: '999px',
-      border: '1px solid rgba(255, 215, 0, 0.55)',
-      background: 'rgba(12, 18, 30, 0.84)',
-      color: '#FFD700',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '11.5px',
-      fontWeight: '800',
-      cursor: 'pointer',
-      boxShadow: '0 4px 14px rgba(0,0,0,0.4)',
-    });
-    btn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.openDirectoryModal();
-    });
-    document.body.appendChild(btn);
-    this._btn = btn;
+    // Top "Jobs & NPCs" pill & center "Talk to NPC" banner removed for clean GTA HUD:
+    //   - Jobs/Contacts are opened cleanly from the Naija Smartphone (PHONE -> JOBS)
+    //   - Talking to nearby NPCs dynamically updates the contextual ACT button!
+    this._btn = null;
+    this._talkBtn = null;
 
-    // 2. Proximity "🗣️ Talk to [NPC] (E)" Interactive Action Button!
-    const talkBtn = document.createElement('button');
-    talkBtn.id = 'lagos-talk-npc-btn';
-    talkBtn.type = 'button';
-    Object.assign(talkBtn.style, {
-      position: 'fixed',
-      bottom: '132px',
-      left: '50%',
-      transform: 'translateX(-50%)',
-      zIndex: '1950',
-      display: 'none',
-      padding: '10px 18px',
-      borderRadius: '999px',
-      border: '2px solid #00e676',
-      background: 'rgba(8, 26, 18, 0.94)',
-      color: '#ffffff',
-      fontFamily: 'system-ui, -apple-system, sans-serif',
-      fontSize: '13px',
-      fontWeight: '800',
-      cursor: 'pointer',
-      boxShadow: '0 8px 26px rgba(0, 230, 118, 0.35)',
-    });
-    talkBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      if (this._nearNpc) this.openNpcDialogue(this._nearNpc.mission);
-    });
-    document.body.appendChild(talkBtn);
-    this._talkBtn = talkBtn;
-
-    // 3. Live Objective / GPS Tracker Pill
+    // 3. Live Objective / GPS Tracker Pill (only visible during an active delivery mission)
     const tracker = document.createElement('div');
     tracker.id = 'lagos-mission-tracker';
     Object.assign(tracker.style, {
       position: 'fixed',
-      top: '124px',
+      top: '14px',
       left: '50%',
       transform: 'translateX(-50%)',
       zIndex: '1840',
@@ -411,12 +359,7 @@ export default class MissionSystem {
     window.addEventListener('keydown', (e) => {
       const tag = (document.activeElement?.tagName || '').toLowerCase();
       if (tag === 'input' || tag === 'textarea') return;
-      if ((e.key === 'e' || e.key === 'E') && this._nearNpc && !this._modalOpen) {
-        this.openNpcDialogue(this._nearNpc.mission);
-      } else if (e.key === 'j' || e.key === 'J') {
-        if (this._modalOpen) this.closeModal();
-        else this.openDirectoryModal();
-      } else if (e.key === 'Escape' && this._modalOpen) {
+      if (e.key === 'Escape' && this._modalOpen) {
         this.closeModal();
       }
     });
@@ -657,14 +600,7 @@ export default class MissionSystem {
       }
     }
     this._nearNpc = closest;
-    if (this._talkBtn) {
-      if (closest && !this._modalOpen) {
-        this._talkBtn.textContent = `🗣️ Talk to ${closest.mission.npc.name} (${closest.mission.icon}) [E]`;
-        this._talkBtn.style.display = 'block';
-      } else {
-        this._talkBtn.style.display = 'none';
-      }
-    }
+    this._nearNpcDist = closest ? closestDist : Infinity;
 
     // 2. Animate Active Beacon & Check Drop-Off Completion / Tracked NPC Arrival!
     if (this._beacon.visible) {
@@ -715,5 +651,25 @@ export default class MissionSystem {
         if (this._tracker) this._tracker.style.display = 'none';
       }
     }
+  }
+
+  openBoard() {
+    this.openDirectoryModal();
+  }
+
+  getNearbyPrompt() {
+    if (!this._nearNpc || this._modalOpen) return null;
+    const rawName = this._nearNpc.mission.npc.name || 'NPC';
+    const shortName = rawName.split(' ')[0].toUpperCase();
+    return {
+      kind: 'npc',
+      label: 'TALK',
+      sub: shortName,
+      color: 'linear-gradient(145deg, #16a34a, #22c55e)',
+      fg: '#ffffff',
+      border: '#bbf7d0',
+      dist: this._nearNpcDist ?? 5,
+      trigger: () => this.openNpcDialogue(this._nearNpc.mission),
+    };
   }
 }

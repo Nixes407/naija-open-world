@@ -215,12 +215,9 @@ export class InputManager {
     return this._moveVector;
   }
 
-  /** Keyboard camera rotation (arrow keys are movement, so Q/E turn). */
+  /** Keyboard camera rotation disabled on Q/E so Q = Fight and E = Contextual Act. */
   getLookAxis() {
-    let x = 0;
-    if (this.isDown('KeyQ')) x -= 1;
-    if (this.isDown('KeyE')) x += 1;
-    return x;
+    return 0;
   }
 
   get sprinting() {

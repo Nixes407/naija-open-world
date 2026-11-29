@@ -1,10 +1,10 @@
 /**
  * StatsHUD.js — Authentic GTA V / GTA 6 Top-Right Money, 5-Star Wanted Meter,
- * Compact Time/District/WebGPU Engine Strip, Bottom-Right Speedometer &
- * In-Game Advertising Rate-Card Modal!
+ * Compact Time/FPS/ADS/FS/Menu Strip, Bottom-Right Speedometer, Desktop
+ * Contextual Action + Phone/Bag/Fight Quick Bar & Advertiser Rate-Card Modal!
  * ---------------------------------------------------------------------------
- * Life stat bars (Health / Energy / Hunger / Sanity) now live seamlessly right
- * underneath the bottom-left GTA Radar in MiniMap.js (just like GTA V/VI!).
+ * Region/Band notifications intentionally omitted from HUD — players open the
+ * interactive Lagos GPS Map (M / tap Radar) to check their current region/town.
  */
 
 export default class StatsHUD {
@@ -16,14 +16,20 @@ export default class StatsHUD {
     this._els = {};
     this._lastMoney = null;
     this._wantedLevel = 0;
+    this._actionKey = '';
+    this._handlers = {};
     this._isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
     this._build();
     this._buildAdRateModal();
     this._bindState();
   }
 
+  setHandlers({ onFullscreen, onPhone, onBag, onFight, onAct } = {}) {
+    this._handlers = { onFullscreen, onPhone, onBag, onFight, onAct };
+  }
+
   _build() {
-    // ── TOP-RIGHT GTA CLUSTER (Wanted Stars + Cash + Bank + Status Strip) ──
+    // ── TOP-RIGHT GTA CLUSTER (Wanted Stars + Cash + Bank + Ultra-Clean Strip) ──
     const el = document.createElement('div');
     el.id = 'stats-hud';
     Object.assign(el.style, {
@@ -47,7 +53,7 @@ export default class StatsHUD {
     Object.assign(starsRow.style, {
       display: 'flex',
       gap: '3px',
-      fontSize: this._isMobile ? '14px' : '17px',
+      fontSize: this._isMobile ? '13px' : '17px',
       lineHeight: '1',
       textShadow: '0 2px 5px rgba(0,0,0,0.85)',
     });
@@ -61,7 +67,7 @@ export default class StatsHUD {
     }
     el.appendChild(starsRow);
 
-    // 2. Iconic GTA Cash Display (Bold Emerald Green with crisp black stroke/shadow!)
+    // 2. Iconic GTA Cash Display (Bold Emerald Green with crisp black outline)
     const cashWrap = document.createElement('div');
     Object.assign(cashWrap.style, {
       position: 'relative',
@@ -74,7 +80,7 @@ export default class StatsHUD {
     cashEl.id = 'hud-money-text';
     Object.assign(cashEl.style, {
       color: '#4ade80',
-      fontSize: this._isMobile ? '22px' : '28px',
+      fontSize: this._isMobile ? '21px' : '28px',
       fontWeight: '900',
       letterSpacing: '0.02em',
       lineHeight: '1.05',
@@ -102,7 +108,7 @@ export default class StatsHUD {
     const bankEl = document.createElement('div');
     Object.assign(bankEl.style, {
       color: '#60a5fa',
-      fontSize: this._isMobile ? '11px' : '12.5px',
+      fontSize: this._isMobile ? '10.5px' : '12.5px',
       fontWeight: '800',
       letterSpacing: '0.03em',
       fontVariantNumeric: 'tabular-nums',
@@ -113,7 +119,7 @@ export default class StatsHUD {
     this._els.bank = bankEl;
     el.appendChild(bankEl);
 
-    // 4. Compact Tactical Info Bar (Time · District · Engine · FPS · Ad Rates · Menu)
+    // 4. Compact Single-Line Utility Bar (Time · FPS · ADS · FS · Menu — ZERO Region/Band clutter!)
     const strip = document.createElement('div');
     Object.assign(strip.style, {
       marginTop: '3px',
@@ -139,34 +145,6 @@ export default class StatsHUD {
     this._els.time = timeEl;
     strip.appendChild(timeEl);
 
-    const sep1 = document.createElement('span');
-    sep1.textContent = '·';
-    sep1.style.opacity = '0.45';
-    strip.appendChild(sep1);
-
-    const distEl = document.createElement('span');
-    distEl.id = 'gta-hud-district';
-    distEl.style.cssText = 'color:#f8fafc;max-width:110px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap';
-    distEl.textContent = 'LAGOS';
-    this._els.district = distEl;
-    strip.appendChild(distEl);
-
-    const gpuBadge = document.createElement('span');
-    gpuBadge.id = 'gta-gpu-badge';
-    Object.assign(gpuBadge.style, {
-      padding: '1px 5px',
-      borderRadius: '3px',
-      background: 'rgba(16, 185, 129, 0.22)',
-      border: '1px solid rgba(52, 211, 153, 0.5)',
-      color: '#34d399',
-      fontSize: '9px',
-      fontWeight: '900',
-      letterSpacing: '0.05em',
-    });
-    gpuBadge.textContent = 'WebGPU';
-    this._els.gpu = gpuBadge;
-    strip.appendChild(gpuBadge);
-
     const fpsEl = document.createElement('span');
     fpsEl.id = 'gta-hud-fps';
     fpsEl.style.cssText = 'color:#94a3b8;font-variant-numeric:tabular-nums;font-size:9.5px';
@@ -174,58 +152,49 @@ export default class StatsHUD {
     this._els.fps = fpsEl;
     strip.appendChild(fpsEl);
 
-    // Quick Ad Rate Card button for Advertisers & Investors!
-    const adBtn = document.createElement('button');
-    adBtn.type = 'button';
-    adBtn.textContent = 'ADS';
-    adBtn.title = 'In-Game Billboard Advertising Rates';
-    Object.assign(adBtn.style, {
-      padding: '1px 6px',
-      borderRadius: '3px',
-      border: '1px solid rgba(255, 215, 0, 0.5)',
+    const mkStripBtn = (text, styleExtra, onClick) => {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.textContent = text;
+      Object.assign(b.style, {
+        padding: '1px 6px',
+        borderRadius: '3px',
+        border: '1px solid rgba(255,255,255,0.22)',
+        background: 'rgba(255,255,255,0.08)',
+        color: '#ffffff',
+        fontSize: '9px',
+        fontWeight: '900',
+        cursor: 'pointer',
+        ...styleExtra,
+      });
+      b.addEventListener('click', (e) => {
+        e.stopPropagation();
+        onClick();
+      });
+      return b;
+    };
+
+    strip.appendChild(mkStripBtn('ADS', {
+      borderColor: 'rgba(255, 215, 0, 0.5)',
       background: 'rgba(255, 215, 0, 0.16)',
       color: '#FFD700',
-      fontSize: '9px',
-      fontWeight: '900',
-      cursor: 'pointer',
-    });
-    adBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      this.openAdModal();
-    });
-    strip.appendChild(adBtn);
+    }, () => this.openAdModal()));
 
-    // Pause / Menu button
-    const menuBtn = document.createElement('button');
-    menuBtn.id = 'gta-menu-btn';
-    menuBtn.type = 'button';
-    menuBtn.textContent = '≡';
-    menuBtn.title = 'Pause & Settings';
-    Object.assign(menuBtn.style, {
+    strip.appendChild(mkStripBtn('FS', {
+      borderColor: 'rgba(56, 189, 248, 0.45)',
+      color: '#38bdf8',
+    }, () => this._handlers.onFullscreen?.()));
+
+    strip.appendChild(mkStripBtn('≡', {
       width: '20px',
-      height: '18px',
-      borderRadius: '3px',
-      border: '1px solid rgba(255,255,255,0.22)',
-      background: 'rgba(255,255,255,0.08)',
-      color: '#ffffff',
-      fontSize: '13px',
-      lineHeight: '1',
-      cursor: 'pointer',
-      display: 'flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      padding: '0',
-    });
-    menuBtn.addEventListener('click', (e) => {
-      e.stopPropagation();
-      window.dispatchEvent(new CustomEvent('naija:togglePause'));
-    });
-    strip.appendChild(menuBtn);
+      padding: '1px 0',
+      fontSize: '12px',
+    }, () => window.dispatchEvent(new CustomEvent('naija:togglePause'))));
 
     el.appendChild(strip);
     document.body.appendChild(el);
 
-    // ── BOTTOM-RIGHT CLUSTER: GTA Speedometer (driving) + Minimal Desktop Keys ──
+    // ── BOTTOM-RIGHT CLUSTER: Speedometer (driving) + Desktop Contextual Action & Utility Dock ──
     const br = document.createElement('div');
     br.id = 'gta-bottom-right';
     Object.assign(br.style, {
@@ -235,7 +204,7 @@ export default class StatsHUD {
       display: 'none',
       flexDirection: 'column',
       alignItems: 'flex-end',
-      gap: '6px',
+      gap: '7px',
       zIndex: '1550',
       pointerEvents: 'none',
       userSelect: 'none',
@@ -243,7 +212,7 @@ export default class StatsHUD {
     });
     this._bottomRight = br;
 
-    // Digital GTA Speedometer (hidden unless driving)
+    // Digital GTA Speedometer (shows ONLY while driving!)
     const speedo = document.createElement('div');
     speedo.id = 'gta-speedometer';
     Object.assign(speedo.style, {
@@ -267,8 +236,69 @@ export default class StatsHUD {
     this._els.spdCar = speedo.querySelector('#gta-spd-car');
     br.appendChild(speedo);
 
-    // Ultra-clean 1-line Desktop key guide (never shown on touch mobile!)
+    // Desktop Action & Quick Dock (hidden on touch mobile because MobileControls owns touch buttons!)
     if (!this._isMobile) {
+      // Dynamic Contextual Action Button (replaces all floating center prompts!)
+      const actBtn = document.createElement('button');
+      actBtn.id = 'desktop-context-act';
+      actBtn.type = 'button';
+      Object.assign(actBtn.style, {
+        display: 'none',
+        padding: '8px 16px',
+        borderRadius: '8px',
+        border: '2px solid #ffffff',
+        background: 'linear-gradient(145deg, #16a34a, #22c55e)',
+        color: '#ffffff',
+        fontSize: '12px',
+        fontWeight: '900',
+        letterSpacing: '0.06em',
+        cursor: 'pointer',
+        pointerEvents: 'auto',
+        boxShadow: '0 8px 24px rgba(0,0,0,0.5)',
+      });
+      actBtn.addEventListener('click', (e) => {
+        e.stopPropagation();
+        this._handlers.onAct?.();
+      });
+      this._els.desktopAct = actBtn;
+      br.appendChild(actBtn);
+
+      // Compact Phone / Bag / Fight Quick Bar
+      const quickBar = document.createElement('div');
+      Object.assign(quickBar.style, {
+        display: 'flex',
+        gap: '6px',
+        pointerEvents: 'auto',
+      });
+      const mkQuick = (id, label, border, color, fn) => {
+        const b = document.createElement('button');
+        b.id = id;
+        b.type = 'button';
+        b.textContent = label;
+        Object.assign(b.style, {
+          padding: '5px 10px',
+          borderRadius: '6px',
+          border: `1.5px solid ${border}`,
+          background: 'rgba(9, 15, 28, 0.84)',
+          backdropFilter: 'blur(6px)',
+          color,
+          fontSize: '10.5px',
+          fontWeight: '900',
+          letterSpacing: '0.04em',
+          cursor: 'pointer',
+        });
+        b.addEventListener('click', (e) => { e.stopPropagation(); fn(); });
+        return b;
+      };
+      this._els.deskPhone = mkQuick('desk-phone-btn', 'PHONE [P]', 'rgba(56,189,248,0.6)', '#38bdf8', () => this._handlers.onPhone?.());
+      this._els.deskBag   = mkQuick('desk-bag-btn',   'BAG 1/2 [I]', 'rgba(251,191,36,0.6)', '#fbbf24', () => this._handlers.onBag?.());
+      this._els.deskFight = mkQuick('desk-fight-btn', 'FIGHT [Q]', 'rgba(248,113,113,0.6)', '#f87171', () => this._handlers.onFight?.());
+      quickBar.appendChild(this._els.deskPhone);
+      quickBar.appendChild(this._els.deskBag);
+      quickBar.appendChild(this._els.deskFight);
+      br.appendChild(quickBar);
+
+      // Minimal 1-line movement guide
       const keys = document.createElement('div');
       Object.assign(keys.style, {
         padding: '4px 10px',
@@ -281,11 +311,33 @@ export default class StatsHUD {
         letterSpacing: '0.03em',
       });
       keys.innerHTML =
-        '<b style="color:#FFD700">WASD</b> Move · <b style="color:#FFD700">SHIFT</b> Sprint · <b style="color:#FFD700">SPACE</b> Jump · <b style="color:#FFD700">E</b> Interact · <b style="color:#FFD700">F</b> Drive · <b style="color:#FFD700">M</b> Map';
+        '<b style="color:#FFD700">WASD</b> Move · <b style="color:#FFD700">SHIFT</b> Run · <b style="color:#FFD700">SPACE</b> Jump · <b style="color:#FFD700">E</b> Act · <b style="color:#FFD700">Q</b> Fight · <b style="color:#FFD700">P</b> Phone · <b style="color:#FFD700">I</b> Bag · <b style="color:#FFD700">M</b> Map';
       br.appendChild(keys);
     }
 
     document.body.appendChild(br);
+  }
+
+  setActionContext(ctx) {
+    const btn = this._els.desktopAct;
+    if (!btn) return;
+    const key = ctx ? `${ctx.kind}:${ctx.label}:${ctx.sub || ''}` : 'idle';
+    if (this._actionKey === key) return;
+    this._actionKey = key;
+
+    if (!ctx) {
+      btn.style.display = 'none';
+      return;
+    }
+    btn.style.display = 'block';
+    btn.style.background = ctx.color || 'linear-gradient(145deg, #eab308, #f59e0b)';
+    btn.style.color = ctx.fg || '#090d16';
+    btn.style.borderColor = ctx.border || '#ffffff';
+    btn.textContent = ctx.sub ? `[E] ${ctx.label} · ${ctx.sub}` : `[E] ${ctx.label}`;
+  }
+
+  updateBagCounter(used, total) {
+    if (this._els.deskBag) this._els.deskBag.textContent = `BAG ${used}/${total} [I]`;
   }
 
   _buildAdRateModal() {
@@ -294,7 +346,7 @@ export default class StatsHUD {
     Object.assign(modal.style, {
       position: 'fixed',
       inset: '0',
-      zIndex: '4600',
+      zIndex: '4650',
       display: 'none',
       alignItems: 'center',
       justifyContent: 'center',
@@ -364,26 +416,14 @@ export default class StatsHUD {
     this._state.on('stat', () => this.refresh());
   }
 
-  setEngineInfo(backendName = 'WebGL2') {
-    if (!this._els.gpu) return;
-    this._els.gpu.textContent = backendName;
-    if (backendName === 'WebGPU') {
-      this._els.gpu.style.color = '#34d399';
-      this._els.gpu.style.borderColor = 'rgba(52,211,153,0.6)';
-      this._els.gpu.style.background = 'rgba(16,185,129,0.22)';
-    } else {
-      this._els.gpu.style.color = '#38bdf8';
-      this._els.gpu.style.borderColor = 'rgba(56,189,248,0.45)';
-      this._els.gpu.style.background = 'rgba(14,165,233,0.16)';
-    }
+  setEngineInfo() {
+    // Clean minimal HUD without redundant backend text badge
   }
 
-  setTelemetry({ timeText, districtName, fps, wantedLevel = 0, drivingSpeedKmh = null, vehicleLabel = '' } = {}) {
+  setTelemetry({ timeText, fps, wantedLevel = 0, drivingSpeedKmh = null, vehicleLabel = '' } = {}) {
     if (timeText && this._els.time) this._els.time.textContent = timeText;
-    if (districtName && this._els.district) this._els.district.textContent = districtName.toUpperCase();
     if (typeof fps === 'number' && this._els.fps) this._els.fps.textContent = `${Math.round(fps)} FPS`;
 
-    // Update 5-Star Wanted display with GTA flashing red/blue police strobe!
     this._wantedLevel = Math.max(0, Math.min(5, Math.floor(wantedLevel || 0)));
     const flash = Math.floor(performance.now() / 240) % 2 === 0;
     for (let i = 0; i < this._starEls.length; i++) {
@@ -394,7 +434,6 @@ export default class StatsHUD {
       }
     }
 
-    // Driving speedometer toggle
     if (this._els.speedo) {
       if (drivingSpeedKmh !== null && drivingSpeedKmh !== undefined) {
         this._els.speedo.style.display = 'block';
@@ -407,7 +446,7 @@ export default class StatsHUD {
   }
 
   refresh() {
-    if (!this._state?.get('name')) return;
+    if (!this._state?._data) return;
     this._updateMoney();
   }
 
@@ -434,12 +473,10 @@ export default class StatsHUD {
     this._lastMoney = cur;
   }
 
-  updatePower() {
-    // Kept for backward compatibility with main.js calls
-  }
+  updatePower() {}
 
   tick() {
-    if (!this._state?.get('name')) return;
+    if (!this._state?._data) return;
     this._tickCount = (this._tickCount ?? 0) + 1;
     if (this._tickCount % 600 === 0) {
       this._state.modStat('hunger', -1);

@@ -129,9 +129,14 @@ export class Renderer {
    */
   static async create(canvas) {
     const isMobile = 'ontouchstart' in window || navigator.maxTouchPoints > 0;
-    const forceWebGL = typeof location !== 'undefined' && new URLSearchParams(location.search).has('webgl');
+    // Note: Mobile Android Chrome WebGPU (`three/webgpu` 0.186) currently exhibits
+    // silent blank-swapchain failures when mixing interleaved Meshopt SkinnedMeshes,
+    // dynamic CanvasTextures, and equirectangular skies on Adreno/Mali GPUs.
+    // Default to battle-tested WebGL2 PBR + Poly Haven HDRI PMREM across all devices
+    // so zero players ever see a blank screen, while keeping `?webgpu` opt-in ready!
+    const wantWebGPU = typeof location !== 'undefined' && new URLSearchParams(location.search).has('webgpu');
 
-    if (!forceWebGL && typeof navigator !== 'undefined' && navigator.gpu) {
+    if (wantWebGPU && typeof navigator !== 'undefined' && navigator.gpu) {
       try {
         const adapter = await Promise.race([
           navigator.gpu.requestAdapter({ powerPreference: 'high-performance' }),
@@ -147,7 +152,7 @@ export class Renderer {
           });
           await gpuRenderer.init();
           if (gpuRenderer.backend?.isWebGPUBackend) {
-            console.info('[NaijaOpenWorld] Native WebGPU Renderer initialized!');
+            console.info('[NaijaOpenWorld] Native WebGPU Renderer initialized (?webgpu)!');
             return new Renderer(canvas, { externalRenderer: gpuRenderer, isWebGPU: true });
           }
           gpuRenderer.dispose?.();

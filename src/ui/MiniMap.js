@@ -1,5 +1,5 @@
 import { LAGOS_ECONOMY_SPOTS } from '../systems/EconomySystem.js';
-import { LAGOS_MAP_CONFIG, REGION_LIST } from '../world/LagosRegions.js';
+import { getRegionAt, LAGOS_MAP_CONFIG, REGION_LIST } from '../world/LagosRegions.js';
 
 /**
  * MiniMap.js — GTA V / GTA 6 Tactical Radar + Integrated Life Bars + Full-Screen Interactive GPS Map
@@ -309,13 +309,15 @@ export default class MiniMap {
     head.innerHTML = `
       <div>
         <div style="font-size:15px;font-weight:900;letter-spacing:0.12em;color:#FFD700">LAGOS GPS TACTICAL MAP</div>
-        <div style="font-size:11px;color:#94a3b8">Click anywhere on the map to set a GPS Waypoint · Press M or ESC to close</div>
+        <div id="gta-map-region-line" style="font-size:11.5px;color:#4ade80;font-weight:800;margin-top:2px">CURRENT TOWN: LAGOS</div>
+        <div style="font-size:10.5px;color:#94a3b8">Click anywhere on the map to set a GPS Waypoint · Press M or ESC to close</div>
       </div>
       <div style="display:flex;gap:8px;align-items:center">
         <button id="gta-map-clear-wp" type="button" style="padding:6px 10px;border-radius:6px;border:1px solid rgba(255,255,255,0.2);background:rgba(255,255,255,0.08);color:#fff;font-size:11px;font-weight:700;cursor:pointer">Clear GPS</button>
         <button id="gta-map-close" type="button" style="padding:6px 12px;border-radius:6px;border:none;background:#FFD700;color:#090d16;font-size:12px;font-weight:900;cursor:pointer">✕ CLOSE</button>
       </div>
     `;
+    this._regionLine = head.querySelector('#gta-map-region-line');
     card.appendChild(head);
 
     // Body: Map Canvas + Quick Waypoint Legend Sidebar
@@ -468,7 +470,7 @@ export default class MiniMap {
   }
 
   refreshBars() {
-    if (!this._playerState?.get('name')) return;
+    if (!this._playerState?._data) return;
     const hp = Math.round(this._playerState.getStat('health'));
     const en = Math.round(this._playerState.getStat('energy'));
     const hu = Math.round(this._playerState.getStat('hunger'));
@@ -691,6 +693,14 @@ export default class MiniMap {
 
   _drawFullMap() {
     if (!this._fullCanvas) return;
+    // Update live current town/region banner inside the Map!
+    if (this._regionLine) {
+      const pPos0 = this._player?.body ? this._player.body.position : { x: 0, z: 0 };
+      const curReg = getRegionAt(pPos0.x, pPos0.z);
+      if (curReg) {
+        this._regionLine.textContent = `YOU ARE IN: ${curReg.name.toUpperCase()} (${curReg.tier.toUpperCase()})`;
+      }
+    }
     const ctx = this._fullCanvas.getContext('2d');
     const S = 560;
     const sc = S / 920; // -460..+460m -> 0..560px
