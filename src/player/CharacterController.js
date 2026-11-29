@@ -799,6 +799,11 @@ export class CharacterController {
     if ((this._fightTimer ?? 0) > 0.08) return false;
     this._fightCombo = ((this._fightCombo ?? 0) + 1) % 3;
     this._fightTimer = 0.34;
+    // Play real skeletal Punch_Jab / Punch_Cross clip when loaded!
+    const punchClip = this._fightCombo % 2 === 0 ? 'Punch_Jab' : 'Punch_Cross';
+    if (this._actions?.[punchClip]) {
+      this._playAnim(punchClip, 0.06);
+    }
     // Slight forward combat step in player facing direction
     if (this.body && this._rigContainer) {
       const yaw = this._rigContainer.rotation.y;

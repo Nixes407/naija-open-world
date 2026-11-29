@@ -485,8 +485,107 @@ export default class Landmarks {
     mast.position.y = 101.5;
     group.add(mast);
 
+    // Ground-floor double glass lobby entrance doors on Civic Towers podium!
+    const doorFrame = new THREE.Mesh(new THREE.BoxGeometry(4.4, 3.6, 0.35), trimMat);
+    doorFrame.position.set(0, 1.8, -12.1);
+    group.add(doorFrame);
+    const doorGlass = new THREE.Mesh(new THREE.BoxGeometry(3.8, 3.2, 0.42), emeraldGlass);
+    doorGlass.position.set(0, 1.65, -12.14);
+    group.add(doorGlass);
+
     group.position.set(x, 0, z);
     group.name = 'CivicWaterfrontTower';
+    return group;
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* 7. Cathedral Church of Christ & Marina Banking Skyline (Lagos Island!)   */
+  /*    Iconic white Gothic-revival Cathedral + UBA/Marina dark glass tower   */
+  /*    with signature red circular rooftop bank logo!                        */
+  /* ------------------------------------------------------------------------ */
+
+  _buildMarinaCathedralComplex(x, z) {
+    const group = new THREE.Group();
+    const whiteGothic = assets.createPBRMaterial('concrete_wall', {
+      color: '#f4f6f8', repeatX: 4, repeatY: 3, roughness: 0.58, normalScale: 0.35, cacheKey: 'marina_cathedral_white',
+    });
+    const darkRoof = new THREE.MeshStandardMaterial({ color: '#27313d', roughness: 0.65 });
+    const glassArch = new THREE.MeshStandardMaterial({ color: '#1b354b', roughness: 0.2, metalness: 0.7 });
+    const woodDoor = new THREE.MeshStandardMaterial({ color: '#5c3a21', roughness: 0.72 });
+    const redLogoMat = new THREE.MeshStandardMaterial({
+      color: '#d32f2f', emissive: '#ef4444', emissiveIntensity: 0.55, roughness: 0.3,
+    });
+    const towerTex = assets.getGlassTowerTextures();
+    const bankGlass = new THREE.MeshStandardMaterial({
+      map: towerTex.map, emissiveMap: towerTex.emissiveMap, emissive: '#ffe0a0', emissiveIntensity: 0,
+      roughness: 0.15, metalness: 0.75,
+    });
+    assets.registerNepaMaterial(bankGlass, { maxIntensity: 1.0, generatorBacked: true });
+
+    // A. Cathedral Nave + Steep Gothic Roof + Pointed Side Buttress Gables
+    const nave = new THREE.Mesh(new THREE.BoxGeometry(22, 13, 13), whiteGothic);
+    nave.position.set(-10, 6.5, 4);
+    nave.castShadow = true;
+    group.add(nave);
+
+    const roofShape = new THREE.Shape();
+    roofShape.moveTo(-6.8, 0);
+    roofShape.lineTo(0, 6.5);
+    roofShape.lineTo(6.8, 0);
+    roofShape.closePath();
+    const naveRoofGeo = new THREE.ExtrudeGeometry(roofShape, { depth: 22.4, bevelEnabled: false });
+    naveRoofGeo.rotateY(Math.PI / 2);
+    naveRoofGeo.translate(-21.2, 13, 4);
+    group.add(new THREE.Mesh(naveRoofGeo, darkRoof));
+
+    // Signature Gothic Clock / Bell Tower with 4 Corner Pinnacles!
+    const bellTower = new THREE.Mesh(new THREE.BoxGeometry(7.2, 26, 7.2), whiteGothic);
+    bellTower.position.set(-22.5, 13, 4);
+    bellTower.castShadow = true;
+    group.add(bellTower);
+    for (const px of [-3.1, 3.1]) {
+      for (const pz of [-3.1, 3.1]) {
+        const pin = new THREE.Mesh(new THREE.ConeGeometry(0.65, 4.2, 4), whiteGothic);
+        pin.position.set(-22.5 + px, 28.0, 4 + pz);
+        group.add(pin);
+      }
+    }
+    // Arched stained windows & grand Gothic oak entrance doors
+    for (let wi = -1; wi <= 1; wi++) {
+      const aw = new THREE.Mesh(new THREE.BoxGeometry(2.4, 5.2, 13.4), glassArch);
+      aw.position.set(-10 + wi * 5.6, 6.2, 4);
+      group.add(aw);
+    }
+    const cathDoor = new THREE.Mesh(new THREE.BoxGeometry(3.2, 4.2, 0.35), woodDoor);
+    cathDoor.position.set(-22.5, 2.1, 7.65);
+    group.add(cathDoor);
+
+    // B. Adjacent Marina Banking High-Rise (UBA / First Bank style with Red Circular Rooftop Logo!)
+    const bankTower = new THREE.Mesh(new THREE.BoxGeometry(22, 42, 16), bankGlass);
+    bankTower.position.set(16, 21, -8);
+    bankTower.castShadow = true;
+    group.add(bankTower);
+    for (const sx of [-11.2, 11.2]) {
+      const col = new THREE.Mesh(new THREE.BoxGeometry(2.6, 43, 16.4), whiteGothic);
+      col.position.set(16 + sx, 21.5, -8);
+      group.add(col);
+    }
+    // Iconic red circular rooftop bank logo disc on steel pedestal!
+    const logoPole = new THREE.Mesh(new THREE.CylinderGeometry(0.45, 0.55, 4.0, 8), whiteGothic);
+    logoPole.position.set(16, 44, -8);
+    group.add(logoPole);
+    const logoDisc = new THREE.Mesh(new THREE.CylinderGeometry(3.4, 3.4, 0.7, 18), redLogoMat);
+    logoDisc.rotation.x = Math.PI / 2;
+    logoDisc.position.set(16, 47.6, -8);
+    group.add(logoDisc);
+
+    // Ground-floor double glass entrance doors on Marina Bank Tower
+    const bDoor = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.2, 0.35), glassArch);
+    bDoor.position.set(16, 1.6, 0.15);
+    group.add(bDoor);
+
+    group.position.set(x, 0, z);
+    group.name = 'MarinaCathedralComplex';
     return group;
   }
 
@@ -553,9 +652,10 @@ export default class Landmarks {
     this._group.add(this._buildNationalTheatre(cityOffsetX + nationalTheatre.x, cityOffsetZ + nationalTheatre.z));
     this._group.add(this._buildLekkiBridge(cityOffsetX + lekkiBridge.x, cityOffsetZ + lekkiBridge.z));
     this._group.add(this._buildPedestrianBridge(cityOffsetX + pedestrianBridge.x, cityOffsetZ + pedestrianBridge.z));
-    // Authentic Lagos Lagoon Waterfront Landmarks sitting cleanly ON the Victoria Island / Ikoyi shoreline embankment!
+    // Authentic Lagos Lagoon Waterfront Landmarks sitting cleanly ON the Victoria Island / Ikoyi / Marina shoreline!
     this._group.add(this._buildCivicWaterfrontTower(cityOffsetX - 165, cityOffsetZ + 414));
     this._group.add(this._buildIkoyiWaterfrontSkyline(cityOffsetX + 185, cityOffsetZ + 414));
+    this._group.add(this._buildMarinaCathedralComplex(cityOffsetX - 335, cityOffsetZ + 414));
 
     assets.batchStaticGroup(this._group, { quadrants: false });
     return this._group;

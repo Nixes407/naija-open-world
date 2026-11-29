@@ -91,45 +91,59 @@ const LARGE_THEMES = [
 // MATHEMATICAL ZERO-OVERLAP PLACEMENT ENGINE
 // Checks EVERY building, Bank Compound, Buka, Shop, Road Lane & Existing Board!
 // ============================================================================
-function isOnRoadLane(x, z, halfW = 1.6) {
+function getRoadDistances(x, z) {
   const step = LAGOS_MAP_CONFIG.blockSize + LAGOS_MAP_CONFIG.roadWidth; // 68m
-  const roadHalf = LAGOS_MAP_CONFIG.roadWidth / 2; // 7m
   const modX = Math.abs((((x % step) + step) % step));
   const distToRoadX = Math.min(modX, step - modX);
   const modZ = Math.abs((((z % step) + step) % step));
   const distToRoadZ = Math.min(modZ, step - modZ);
-  // Spine roads are at x=0 and z=0 too!
-  const onX = distToRoadX < roadHalf + halfW;
-  const onZ = distToRoadZ < roadHalf + halfW;
-  return onX || onZ;
+  return { distToRoadX, distToRoadZ };
+}
+
+function isOnRoadLane(x, z, halfW = 1.4) {
+  const roadHalf = LAGOS_MAP_CONFIG.roadWidth / 2; // 7m
+  const { distToRoadX, distToRoadZ } = getRoadDistances(x, z);
+  return distToRoadX < roadHalf + halfW || distToRoadZ < roadHalf + halfW;
 }
 
 function isSpotClear(x, z, radius, buildingData, economySpots, placedList, bankPlots) {
   if (Math.abs(x) > 410 || Math.abs(z) > 410) return false;
-  if (isOnRoadLane(x, z, Math.max(1.2, radius * 0.45))) return false;
+  if (isOnRoadLane(x, z, Math.max(1.2, radius * 0.40))) return false;
+
+  // HARD PUBLIC-SIDEWALK-ONLY CONSTRAINT:
+  // Every billboard MUST stand strictly on the public outer curb/sidewalk strip
+  // (7.8m .. 10.3m from a road centerline) — NEVER inside ANY residential or estate compound!
+  const { distToRoadX, distToRoadZ } = getRoadDistances(x, z);
+  const onPublicSidewalk =
+    (distToRoadX >= 7.8 && distToRoadX <= 10.3) ||
+    (distToRoadZ >= 7.8 && distToRoadZ <= 10.3);
+  if (!onPublicSidewalk) return false;
+
+  // Never inside Banana Island private celebrity residential compound zone (x > 8 && z > 8)
+  if (x > 10 && z > 10) return false;
 
   // Never inside any of the 3 full Bank Compound blocks!
   for (const bp of bankPlots) {
-    if (Math.abs(x - bp.x) < 26 + radius && Math.abs(z - bp.z) < 26 + radius) return false;
+    if (Math.abs(x - bp.x) < 28 + radius && Math.abs(z - bp.z) < 28 + radius) return false;
   }
 
-  // Never overlapping any WorldBuilder building / wall / filling station / motor park
+  // Never overlapping or touching any WorldBuilder building / duplex compound wall!
   for (let i = 0; i < buildingData.length; i++) {
     const b = buildingData[i];
-    const hw = (b.w || 6) / 2 + radius + 1.4;
-    const hd = (b.d || 6) / 2 + radius + 1.4;
+    const hw = (b.w || 6) / 2 + radius + 2.2;
+    const hd = (b.d || 6) / 2 + radius + 2.2;
     if (Math.abs(x - b.x) < hw && Math.abs(z - b.z) < hd) return false;
   }
 
   // Never overlapping any Buka, Shop, or Bank spot
   for (const es of economySpots) {
-    const buf = es.kind === 'atm' ? 25 + radius : 6.5 + radius;
+    const buf = es.kind === 'atm' ? 27 + radius : 7.5 + radius;
     if (Math.hypot(x - es.x, z - es.z) < buf) return false;
   }
 
   // Keep clean visual spacing between billboards so they never clip each other!
   for (const p of placedList) {
-    if (Math.hypot(x - p.x, z - p.z) < (p.r + radius + 4.5)) return false;
+    if (Math.hypot(x - p.x, z - p.z) < (p.r + radius + 6.5)) return false;
   }
 
   return true;

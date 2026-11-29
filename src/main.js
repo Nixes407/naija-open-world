@@ -29,6 +29,7 @@ import HousingSystem from './systems/HousingSystem.js';
 import DrivingAndPoliceSystem from './systems/DrivingAndPoliceSystem.js';
 import InventorySystem from './systems/InventorySystem.js';
 import PhoneUI from './ui/PhoneUI.js';
+import { getPhoneById } from './systems/PhoneCatalog.js';
 import {
   hasBananaIslandAccess,
   LAGOS_MAP_CONFIG,
@@ -251,6 +252,18 @@ const syncBagBadge = () => {
 };
 inventorySystem.onChange(syncBagBadge);
 syncBagBadge();
+
+// Hide PHONE tab for Village Champion until they buy their first smartphone;
+// update label to iPHONE / ANDROID dynamically when buying or swapping phones!
+const syncPhoneHud = () => {
+  const hasPhone = Boolean(playerState?.hasPhone);
+  const phoneObj = hasPhone ? getPhoneById(playerState.phoneModelId) : null;
+  mobileControls.setPhoneVisible(hasPhone, phoneObj);
+  statsHUD.setPhoneVisible(hasPhone, phoneObj);
+};
+playerState.on('init', () => { syncPhoneHud(); syncBagBadge(); });
+playerState.on('phone', () => syncPhoneHud());
+syncPhoneHud();
 
 // ── Sleek GTA V-Style Naija Smartphone Hub (Rides, Jobs, Cars, Map, Bag, Ad Rates) ──
 const phoneUI = new PhoneUI({

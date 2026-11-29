@@ -844,8 +844,14 @@ export default class WorldBuilder {
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.28, 3.0), M.viCanopyMat);
     canopy.position.set(0, 4.1, podD / 2 + 1.35);
     group.add(canopy);
-    this._addBuildingDoor(group, 0, 0.04, (d + 0.6) / 2 + 0.04, 0, 'glass_double');
-    this._addBuildingDoor(group, 0, 0.04, -(d + 0.6) / 2 - 0.04, Math.PI, 'glass_double');
+    // Crisp white marble lobby entrance surrounds + prominent Double Glass Lobby Doors on Front, Rear & Side!
+    for (const zSign of [1, -1]) {
+      const sur = new THREE.Mesh(new THREE.BoxGeometry(3.6, 3.5, 0.28), M.marbleMat);
+      sur.position.set(0, 1.75, zSign * ((d + 0.6) / 2 + 0.08));
+      group.add(sur);
+      this._addBuildingDoor(group, 0, 0.04, zSign * ((d + 0.6) / 2 + 0.22), zSign > 0 ? 0 : Math.PI, 'glass_double');
+    }
+    this._addBuildingDoor(group, (w + 0.6) / 2 + 0.14, 0.04, 0, Math.PI / 2, 'glass_double');
     for (const bx of [-w * 0.22, 0, w * 0.22]) {
       const lobbyBulb = new THREE.Mesh(new THREE.SphereGeometry(0.15, 8, 6), M.bulbMatPowered);
       lobbyBulb.position.set(bx, 3.88, podD / 2 + 1.55);
@@ -1032,7 +1038,33 @@ export default class WorldBuilder {
       group.add(gateLamp);
     }
 
-    this._addPitchedRoof(group, w, d, h, roofColor, false);
+    // 50% Contemporary Lekki White-Cube Flat-Parapet Terrace (with rooftop glass balcony & potted greenery!)
+    // 50% Classic Nigerian Colorful Hipped-Roof Duplex!
+    if (rand() < 0.50) {
+      const parapet = new THREE.Mesh(new THREE.BoxGeometry(w + 0.55, 0.95, d + 0.55), M.marbleMat);
+      parapet.position.y = h + 0.45;
+      group.add(parapet);
+      const topGlass = new THREE.Mesh(new THREE.BoxGeometry(w * 0.62, 0.92, 0.08), M.glassRailMat);
+      topGlass.position.set(w * 0.12, h + 1.15, d / 2 + 0.18);
+      group.add(topGlass);
+      for (const px of [-w * 0.28, 0.2, w * 0.34]) {
+        const bush = new THREE.Mesh(new THREE.DodecahedronGeometry(0.45, 0), M.cropGreenMat);
+        bush.position.set(px, h + 1.12, d / 2 - 0.15);
+        group.add(bush);
+      }
+      for (let pi = -2; pi <= 2; pi++) {
+        const sq = new THREE.Mesh(
+          new THREE.PlaneGeometry(1.15, 1.15),
+          pi % 2 === 0 ? M.marbleMat : M.charcoalAccentMat
+        );
+        sq.rotation.x = -Math.PI / 2;
+        sq.position.set(pi * 1.18, 0.019, d / 2 + 4.15);
+        group.add(sq);
+      }
+    } else {
+      this._addPitchedRoof(group, w, d, h, roofColor, false);
+    }
+    this._addBuildingDoor(group, 0, 0.50, -d / 2 - 0.04, Math.PI, 'wood');
 
     this._addGeePeeTank(group, w / 2 + 1.0, 0, -d / 2 + 1.4, true);
     const mikano = new THREE.Mesh(new THREE.BoxGeometry(2.1, 1.25, 1.1), M.mikanoMat);
@@ -1128,8 +1160,15 @@ export default class WorldBuilder {
       }
     }
 
-    // Framed windows on all 4 facades + Ground-floor main entry door
-    this._addBuildingDoor(group, 0, 0.05, d / 2 + 0.04, 0, 'wood');
+    // Framed windows on all 4 facades + Prominent Ground-Floor Entry Doors (Front, Rear & Street Side!)
+    this._addBuildingDoor(group, 0, 0.05, d / 2 + 0.06, 0, 'luxury_double');
+    this._addBuildingDoor(group, 0, 0.05, -d / 2 - 0.06, Math.PI, 'wood');
+    this._addBuildingDoor(group, w / 2 + 0.06, 0.05, 0, Math.PI / 2, 'steel');
+    // Concrete entrance porch hood & warm security light above main apartment door
+    const porchHood = new THREE.Mesh(new THREE.BoxGeometry(3.4, 0.22, 1.35), M.concreteTrimMat);
+    porchHood.position.set(0, 3.05, d / 2 + 0.65);
+    group.add(porchHood);
+    this._addWallLightBulb(group, 0, 2.85, d / 2 + 0.95, 0, true, false);
     for (let f = 0; f < floors; f++) {
       const fy = f * floorH + 1.65;
       for (const zSign of [-1, 1]) {
@@ -1205,10 +1244,14 @@ export default class WorldBuilder {
       g.add(band);
     }
 
-    // Ground-floor glass entrance canopy + forecourt parking paving
+    // Ground-floor glass entrance canopy + Automatic Double Glass Lobby Doors (Front & Rear!) + forecourt paving
     const canopy = new THREE.Mesh(new THREE.BoxGeometry(12, 0.35, 3.6), M.charcoalAccentMat);
     canopy.position.set(0, 3.8, -4 + d / 2 + 1.8);
     g.add(canopy);
+    this._addBuildingDoor(g, 0, 0.04, -4 + d / 2 + 0.12, 0, 'glass_double');
+    this._addBuildingDoor(g, 0, 0.04, -4 - d / 2 - 0.12, Math.PI, 'glass_double');
+    this._addWallLightBulb(g, -2.2, 3.55, -4 + d / 2 + 1.6, 0, true, true);
+    this._addWallLightBulb(g,  2.2, 3.55, -4 + d / 2 + 1.6, 0, true, true);
 
     const forecourtGeo = new THREE.PlaneGeometry(42, 18);
     forecourtGeo.rotateX(-Math.PI / 2);
@@ -1768,6 +1811,12 @@ export default class WorldBuilder {
     martTrim.position.set(0, martH + 0.2, -11.5);
     group.add(martTrim);
 
+    // NNPC Convenience Mart Double Automatic Glass Entrance Doors + Front Display Windows!
+    this._addBuildingDoor(group, 0, 0.04, -11.5 + martD / 2 + 0.08, 0, 'glass_double');
+    for (const wx of [-5.2, 5.2]) {
+      this._addFramedWindow(group, wx, 2.1, -11.5 + martD / 2 + 0.08, 0, 3.4, 2.0, true);
+    }
+
     const pylon = new THREE.Mesh(new THREE.BoxGeometry(1.9, 10, 0.6), canopyGreen);
     pylon.position.set(-17, 5, 16);
     group.add(pylon);
@@ -1935,7 +1984,7 @@ export default class WorldBuilder {
           } else {
             // Keep Buka / Shop / Player House spots 100% clear!
             const reservedSpots = [
-              [-80, -58], [-56, 146], [-56, -78], [-282, 112],
+              [-80, -58], [-56, 146], [-56, -78], [-282, 112], [-124, -206],
               [-58, -84], [-108, 128], [-200, 212],
             ];
             // Dense 2x2 real-Lagos residential block: vibrant colorful hipped roofs + 3-4 storey blocks of flats!

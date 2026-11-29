@@ -340,6 +340,17 @@ export default class StatsHUD {
     if (this._els.deskBag) this._els.deskBag.textContent = `BAG ${used}/${total} [I]`;
   }
 
+  /** Hide PHONE button on desktop HUD for Village Champion until they buy a smartphone! */
+  setPhoneVisible(hasPhone, phoneObj = null) {
+    if (!this._els.deskPhone) return;
+    this._els.deskPhone.style.display = hasPhone ? 'inline-block' : 'none';
+    if (hasPhone && phoneObj) {
+      this._els.deskPhone.textContent = phoneObj.os === 'ios' ? 'iPHONE [P]' : 'ANDROID [P]';
+    } else {
+      this._els.deskPhone.textContent = 'PHONE [P]';
+    }
+  }
+
   _buildAdRateModal() {
     const modal = document.createElement('div');
     modal.id = 'gta-ad-rates-modal';

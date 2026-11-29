@@ -3,6 +3,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import assets from '../core/AssetManager.js';
 import { mulberry32 } from '../core/Renderer.js';
 import { getRegionForCell, LAGOS_MAP_CONFIG } from './LagosRegions.js';
+import { buildLagosOkada } from './OkadaBuilder.js';
 
 /**
  * AmbientDetails.js (4-Region 1,300m Lagos Vegetation & Authentic Fleet)
@@ -307,43 +308,11 @@ export default class AmbientDetails {
   }
 
   _makeOkada(x, z, rotY, rand) {
-    const M = this._mats;
-    const g = new THREE.Group();
-    const paintMat = M.okadaPaintMats[Math.floor(rand() * M.okadaPaintMats.length)];
-
-    const tireGeo = new THREE.TorusGeometry(0.28, 0.075, 6, 12);
-    tireGeo.rotateY(Math.PI / 2);
-    for (const wz of [-0.68, 0.68]) {
-      const tire = new THREE.Mesh(tireGeo, M.rubberMat);
-      tire.position.set(0, 0.34, wz);
-      g.add(tire);
-    }
-
-    const engine = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.32, 0.42), M.chromeMat);
-    engine.position.set(0, 0.44, 0.04);
-    g.add(engine);
-
-    const tank = new THREE.Mesh(new THREE.BoxGeometry(0.28, 0.24, 0.56), paintMat);
-    tank.position.set(0, 0.78, 0.24);
-    tank.rotation.x = 0.15;
-    g.add(tank);
-
-    const seat = new THREE.Mesh(new THREE.BoxGeometry(0.26, 0.14, 0.72), M.blackMat);
-    seat.position.set(0, 0.74, -0.34);
-    g.add(seat);
-
-    const bar = new THREE.Mesh(new THREE.CylinderGeometry(0.018, 0.018, 0.68, 6), M.chromeMat);
-    bar.rotation.z = Math.PI / 2;
-    bar.position.set(0, 0.98, 0.44);
-    g.add(bar);
-
-    const lamp = new THREE.Mesh(new THREE.CylinderGeometry(0.085, 0.075, 0.12, 8), M.headlightMat);
-    lamp.rotation.x = Math.PI / 2;
-    lamp.position.set(0, 0.86, 0.64);
-    g.add(lamp);
-
-    assets.batchStaticGroup(g, { quadrants: false });
-    g.position.set(x, 0.03, z);
+    const colors = ['#c62828', '#1565c0', '#1e293b', '#2e7d32'];
+    const color = colors[Math.floor(rand() * colors.length)];
+    const ok = buildLagosOkada({ color, includeRider: false, includePassenger: false });
+    const g = ok.group;
+    g.position.set(x, 0.02, z);
     g.rotation.y = rotY;
     g.userData = { isVehicle: true, type: 'okada', label: 'Okada' };
     this._group.add(g);

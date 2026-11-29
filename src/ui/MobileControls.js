@@ -278,6 +278,17 @@ export default class MobileControls {
     if (this.bagBtn) this.bagBtn.textContent = `BAG ${used}/${total}`;
   }
 
+  /** Hide PHONE tab for Village Champion until they buy a smartphone! */
+  setPhoneVisible(hasPhone, phoneObj = null) {
+    if (!this.phoneBtn) return;
+    this.phoneBtn.style.display = hasPhone ? 'inline-block' : 'none';
+    if (hasPhone && phoneObj) {
+      this.phoneBtn.textContent = phoneObj.os === 'ios' ? 'iPHONE' : 'ANDROID';
+    } else {
+      this.phoneBtn.textContent = 'PHONE';
+    }
+  }
+
   _buildLookZone() {
     this.lookZone = document.createElement('div');
     Object.assign(this.lookZone.style, {

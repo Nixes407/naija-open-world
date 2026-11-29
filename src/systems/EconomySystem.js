@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
 import cloudSave from './CloudSaveService.js';
+import { PHONE_CATALOG, getPhoneById, getSwapDifference } from './PhoneCatalog.js';
 
 /**
  * EconomySystem.js
@@ -21,9 +22,10 @@ export const LAGOS_ECONOMY_SPOTS = [
   { id: 'atm_lekki',   kind: 'atm',  bankBrand: 'Access Bank', name: 'Access Bank Lekki HQ Compound & ATMs', x: -102, z:  102, interactX: -94,  interactZ:   98, color: '#0a3b7a', accent: '#ff7a00', badge: 'ACCESS BANK HQ' },
   { id: 'atm_vi',      kind: 'atm',  bankBrand: 'Zenith Bank', name: 'Zenith Bank VI HQ Compound & ATMs',    x: -238, z:  238, interactX: -230, interactZ:  234, color: '#b71c1c', accent: '#ffffff', badge: 'ZENITH BANK VI HQ' },
 
-  // Lagos Retail & Education Shops
-  { id: 'shop_yaba',   kind: 'shop', name: 'Yaba Tech Hub & Bookstore',     x:  -56, z:  -78, color: '#00695c', badge: 'YABA TECH SHOP' },
-  { id: 'shop_balogun',kind: 'shop', name: 'Balogun Ankara & Style Shop',   x: -282, z:  112, color: '#6a1b9a', badge: 'BALOGUN STYLE' },
+  // Lagos Retail, Computer Village Phone Market & Education Shops
+  { id: 'shop_comp_village', kind: 'shop', isPhoneShop: true, name: 'Computer Village Phone & Swap Hub (Ikeja)', x: -124, z: -206, color: '#0284c7', badge: 'COMPUTER VILLAGE PHONES' },
+  { id: 'shop_yaba',         kind: 'shop', isPhoneShop: true, name: 'Yaba Tech Hub, Phones & Bags',             x:  -56, z:  -78, color: '#00695c', badge: 'YABA TECH SHOP' },
+  { id: 'shop_balogun',      kind: 'shop',                    name: 'Balogun Ankara, Bags & Style Shop',        x: -282, z:  112, color: '#6a1b9a', badge: 'BALOGUN STYLE' },
 ];
 
 const FOOD_MENU = [
@@ -746,10 +748,10 @@ export default class EconomySystem {
         </div>
         <button id="eco-close" type="button" style="background:rgba(255,255,255,0.1);border:none;color:#fff;border-radius:8px;padding:6px 10px;font-weight:800;cursor:pointer">✕</button>
       </div>
-      <div style="display:flex;flex-wrap:wrap;gap:8px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,0.05);font-size:11.5px;margin-bottom:11px">
-        <span>💵 Cash: <b style="color:#69f0ae">₦${cash.toLocaleString()}</b></span>
-        <span>🏦 Bank: <b style="color:#4fc3f7">₦${bank.toLocaleString()}</b></span>
-        <span>📊 Credit: <b style="color:#FFD700">${credit}</b></span>
+      <div style="display:flex;flex-wrap:wrap;gap:12px;padding:7px 10px;border-radius:8px;background:rgba(255,255,255,0.05);font-size:11.5px;margin-bottom:11px">
+        <span>CASH: <b style="color:#69f0ae">₦${cash.toLocaleString()}</b></span>
+        <span>BANK: <b style="color:#4fc3f7">₦${bank.toLocaleString()}</b></span>
+        <span>CREDIT: <b style="color:#FFD700">${credit}</b></span>
       </div>
     `;
 
@@ -857,6 +859,80 @@ export default class EconomySystem {
       const items = spot.kind === 'food' ? FOOD_MENU : SHOP_MENU;
       const list = document.createElement('div');
       Object.assign(list.style, { display: 'flex', flexDirection: 'column', gap: '7px' });
+
+      // ── COMPUTER VILLAGE / YABA TECH SMARTPHONE MARKET (BUY & SWAP / TRADE-IN!) ──
+      if (spot.isPhoneShop) {
+        const curPhone = getPhoneById(this.playerState?.phoneModelId);
+        const phoneHdr = document.createElement('div');
+        Object.assign(phoneHdr.style, {
+          padding: '8px 10px', borderRadius: '9px', marginBottom: '2px',
+          background: 'rgba(14,165,233,0.14)', border: '1px solid rgba(56,189,248,0.4)',
+          fontSize: '11.5px', color: '#e0f2fe',
+        });
+        phoneHdr.innerHTML = curPhone
+          ? `<div style="font-weight:900;color:#38bdf8;margin-bottom:2px">SMARTPHONES · BUY OR TRADE-IN SWAP</div>
+             <div>Your Phone: <b>${curPhone.name}</b> (${curPhone.os.toUpperCase()}) · Trade-In Value: <b style="color:#4ade80">₦${curPhone.tradeIn.toLocaleString()}</b></div>`
+          : `<div style="font-weight:900;color:#fbbf24;margin-bottom:2px">BUY YOUR FIRST SMARTPHONE</div>
+             <div>You currently have <b>No Phone</b>. Buy any Android or iPhone below to unlock your <b>PHONE</b> app!</div>`;
+        list.appendChild(phoneHdr);
+
+        for (const p of PHONE_CATALOG) {
+          const isCurrent = curPhone?.id === p.id;
+          const swapCost = getSwapDifference(curPhone?.id, p.id);
+          const pRow = document.createElement('div');
+          Object.assign(pRow.style, {
+            display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '8px',
+            padding: '8px 10px', borderRadius: '9px',
+            background: isCurrent ? 'rgba(34,197,94,0.12)' : 'rgba(255,255,255,0.05)',
+            border: `1px solid ${isCurrent ? 'rgba(34,197,94,0.45)' : 'rgba(255,255,255,0.12)'}`,
+          });
+          const osTag = p.os === 'ios'
+            ? `<span style="padding:1px 5px;border-radius:4px;background:#38bdf8;color:#082f49;font-size:9px;font-weight:900">iOS</span>`
+            : `<span style="padding:1px 5px;border-radius:4px;background:#22c55e;color:#052e16;font-size:9px;font-weight:900">ANDROID</span>`;
+          pRow.innerHTML = `
+            <div>
+              <div style="font-size:12px;font-weight:800;display:flex;align-items:center;gap:6px">${p.name} ${osTag}</div>
+              <div style="font-size:10px;color:#9eb0cc">${p.tier} · ${p.storage} · ${p.network}</div>
+            </div>
+            <div style="display:flex;gap:5px;flex-shrink:0">
+              ${isCurrent
+                ? `<span style="padding:6px 10px;border-radius:8px;background:rgba(34,197,94,0.22);color:#4ade80;font-size:10.5px;font-weight:900">OWNED</span>`
+                : `
+                  ${curPhone
+                    ? `<button data-phone-swap="${p.id}" type="button" style="padding:6px 9px;border-radius:8px;border:none;background:#f59e0b;color:#111;font-weight:900;font-size:10.5px;cursor:pointer;white-space:nowrap">Swap ₦${swapCost.toLocaleString()}</button>`
+                    : ''}
+                  <button data-phone-buy="${p.id}" type="button" style="padding:6px 9px;border-radius:8px;border:none;background:#0284c7;color:#fff;font-weight:800;font-size:10.5px;cursor:pointer;white-space:nowrap">Buy ₦${p.price.toLocaleString()}</button>
+                `}
+            </div>
+          `;
+          pRow.querySelector('[data-phone-buy]')?.addEventListener('click', () => {
+            if (!this.playerState?.spend(p.price)) {
+              this.onToast(`Need ₦${p.price.toLocaleString()} to buy ${p.name}!`);
+              return;
+            }
+            this.playerState.setPhone(p.id);
+            this.onToast(`Bought ${p.name} (${p.os.toUpperCase()})! PHONE app unlocked!`);
+            this.openSpotModal(spot);
+          });
+          pRow.querySelector('[data-phone-swap]')?.addEventListener('click', () => {
+            if (swapCost > 0 && !this.playerState?.spend(swapCost)) {
+              this.onToast(`Need ₦${swapCost.toLocaleString()} top-up to swap for ${p.name}!`);
+              return;
+            }
+            const oldName = curPhone?.name || 'Old Phone';
+            this.playerState.setPhone(p.id);
+            this.onToast(`Swapped ${oldName} -> ${p.name} (${p.os.toUpperCase()}) for ₦${swapCost.toLocaleString()}!`);
+            this.openSpotModal(spot);
+          });
+          list.appendChild(pRow);
+        }
+
+        const gearHdr = document.createElement('div');
+        gearHdr.textContent = 'BAGS, CLOTHES & GEAR';
+        Object.assign(gearHdr.style, { fontSize: '10.5px', fontWeight: '900', color: '#fbbf24', letterSpacing: '0.7px', marginTop: '6px' });
+        list.appendChild(gearHdr);
+      }
+
       for (const item of items) {
         const canPack = spot.kind === 'food' || item.packable;
         const ownedBag = item.bagId && this._inventory?.hasBag(item.bagId);

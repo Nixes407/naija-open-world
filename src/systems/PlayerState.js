@@ -1,4 +1,5 @@
 import { SKIN_TONES } from '../ui/CharacterCreator.js';
+import { getStarterPhoneForOrigin } from './PhoneCatalog.js';
 
 
 const clamp = (v, min = 0, max = 100) =>
@@ -53,6 +54,8 @@ export default class PlayerState {
       hunger:       100,
 
       thirst:       100,
+
+      phoneModelId: getStarterPhoneForOrigin(origin.id),
 
       phoneBattery: 100,
 
@@ -254,6 +257,29 @@ export default class PlayerState {
 
   }
 
+
+  get hasPhone() {
+    if (!this._data) return false;
+    if (!('phoneModelId' in this._data)) {
+      this._data.phoneModelId = getStarterPhoneForOrigin(this._data.originId);
+    }
+    return Boolean(this._data.phoneModelId);
+  }
+
+  get phoneModelId() {
+    if (!this._data) return null;
+    if (!('phoneModelId' in this._data)) {
+      this._data.phoneModelId = getStarterPhoneForOrigin(this._data.originId);
+    }
+    return this._data.phoneModelId || null;
+  }
+
+  setPhone(phoneId) {
+    if (!this._data) return;
+    this._data.phoneModelId = phoneId || null;
+    this._emit('phone', this._data.phoneModelId);
+    this.saveLocal();
+  }
 
   set(key, value) {
 

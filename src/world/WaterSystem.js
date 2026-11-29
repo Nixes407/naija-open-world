@@ -162,6 +162,57 @@ export default class WaterSystem {
       this._group.add(cabin);
     }
 
+    // Classic Lagos Waterfront Black-and-White Striped Concrete Barriers along Seawall Boulevard!
+    const barWhite = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.72 });
+    const barBlack = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.78 });
+    let bIdx = 0;
+    for (let bx = -400; bx <= 400; bx += 6.0) {
+      const seg = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.72, 0.48), bIdx % 2 === 0 ? barWhite : barBlack);
+      seg.position.set(bx, 0.36, shoreZ - 1.7);
+      this._group.add(seg);
+      bIdx++;
+    }
+
+    // Iconic Lagos Harbour / Apapa Offshore Jack-Up Oil Rig Platform out in the Lagoon!
+    const rigG = new THREE.Group();
+    const rigSteel = new THREE.MeshStandardMaterial({ color: '#64748b', roughness: 0.52, metalness: 0.65 });
+    const rigWhite = new THREE.MeshStandardMaterial({ color: '#e2e8f0', roughness: 0.55 });
+    const rigRed   = new THREE.MeshStandardMaterial({ color: '#c62828', roughness: 0.45 });
+    const rigYellow = new THREE.MeshStandardMaterial({ color: '#eab308', roughness: 0.42 });
+    const rigBeacon = new THREE.MeshStandardMaterial({ color: '#ff1744', emissive: '#ff1744', emissiveIntensity: 2.2 });
+
+    // Main floating/jack-up hull deck above lagoon water
+    const hullDeck = new THREE.Mesh(new THREE.BoxGeometry(36, 4.2, 26), rigWhite);
+    hullDeck.position.set(0, 7.5, 0);
+    rigG.add(hullDeck);
+    // 4 heavy jack-up lattice legs plunging into Lagos Lagoon & rising above deck
+    for (const lx of [-15, 15]) {
+      for (const lz of [-10, 10]) {
+        const leg = new THREE.Mesh(new THREE.CylinderGeometry(1.1, 1.2, 34, 6), rigSteel);
+        leg.position.set(lx, 12, lz);
+        rigG.add(leg);
+      }
+    }
+    // Crew quarters block + crane + yellow circular helipad cantilever!
+    const quarters = new THREE.Mesh(new THREE.BoxGeometry(14, 7.5, 12), rigRed);
+    quarters.position.set(-9, 13.2, -4);
+    rigG.add(quarters);
+    const helipad = new THREE.Mesh(new THREE.CylinderGeometry(7.2, 7.2, 0.65, 16), rigYellow);
+    helipad.position.set(-22, 12.2, 4);
+    rigG.add(helipad);
+    // Tall tapered drilling derrick tower + aviation beacon!
+    const derrick = new THREE.Mesh(new THREE.CylinderGeometry(1.2, 4.4, 30, 4), rigSteel);
+    derrick.rotation.y = Math.PI / 4;
+    derrick.position.set(6, 24.5, 2);
+    rigG.add(derrick);
+    const beacon = new THREE.Mesh(new THREE.SphereGeometry(0.85, 8, 8), rigBeacon);
+    beacon.position.set(6, 40.2, 2);
+    rigG.add(beacon);
+
+    rigG.position.set(-190, 0, shoreZ + 170);
+    rigG.rotation.y = 0.35;
+    this._group.add(rigG);
+
     // Shoreline whitewater foam strip along seawall base
     const foamMat = new THREE.MeshStandardMaterial({
       color: '#cbe8f2',
