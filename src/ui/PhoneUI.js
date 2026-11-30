@@ -283,9 +283,12 @@ export default class PhoneUI {
         <div style="font-size:9.5px;color:#94a3b8;margin-bottom:7px">
           Visit <b>Computer Village Ikeja</b> or <b>Yaba Tech Hub</b> to buy or swap for a newer iPhone or Samsung!
         </div>
-        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px">
+        <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px">
           <button type="button" data-phone-action="cloud-save" style="padding:8px;border-radius:9px;border:none;background:#0284c7;color:#fff;font-size:10px;font-weight:800;cursor:pointer">CLOUD BACKUP</button>
-          <button type="button" data-phone-action="open-menu" style="padding:8px;border-radius:9px;border:none;background:#475569;color:#fff;font-size:10px;font-weight:800;cursor:pointer">GAME MENU</button>
+          <button type="button" data-phone-action="open-menu" style="padding:8px;border-radius:9px;border:none;background:#475569;color:#fff;font-size:10px;font-weight:800;cursor:pointer">CREDITS / API</button>
+        </div>
+        <div style="padding:6px 8px;border-radius:8px;background:rgba(14,165,233,0.12);border:1px solid rgba(56,189,248,0.28);font-size:9.5px;color:#7dd3fc;text-align:center">
+          Powered by <a href="https://polyhaven.com" target="_blank" rel="noopener noreferrer" style="color:#38bdf8;font-weight:800">Poly Haven</a> (CC0)
         </div>
       `);
     }
@@ -334,7 +337,7 @@ export default class PhoneUI {
         } else if (id === 'files') {
           this._launchExternal(() => this.inventorySystem?.open?.());
         } else if (id === 'ads') {
-          this._launchExternal(() => this.statsHUD?._openAdRatesModal?.());
+          this._launchExternal(() => this.statsHUD?.openAdModal?.());
         } else if (id === 'camera') {
           this.close();
           this.onToast(`${phone.name} Camera: Lagos photo saved to Gallery!`);
@@ -354,7 +357,7 @@ export default class PhoneUI {
         } else if (act === 'open-map') {
           this._launchExternal(() => this.miniMap?.openFullMap?.());
         } else if (act === 'open-menu') {
-          this._launchExternal(() => this.statsHUD?._openMenuModal?.());
+          this._launchExternal(() => window.dispatchEvent(new CustomEvent('naija:togglePause')));
         } else if (act === 'cloud-save') {
           btn.textContent = 'SAVING...';
           try {

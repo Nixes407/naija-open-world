@@ -1,0 +1,558 @@
+{
+  "schemaVersion": 1,
+  "phase": "Phase 1",
+  "credit": "Powered by Poly Haven",
+  "creditUrl": "https://polyhaven.com",
+  "license": "CC0 Public Domain",
+  "generatedAt": "2026-11-30T03:29:12.305Z",
+  "assets": {
+    "rollershutter_door": {
+      "id": "rollershutter_door",
+      "name": "Rollershutter Door",
+      "type": "model",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/rollershutter_door",
+      "license": "CC0",
+      "authors": {
+        "MP": "All"
+      },
+      "district": "lagos_island_ikeja",
+      "role": "Shopfront rolling shutter",
+      "resolution": "512px_mobile_meshopt_glb",
+      "rawSourceResolution": "1k_gltf",
+      "rawDownloadBytes": 2342983,
+      "optimizedBytes": 331332,
+      "compressionRatioPct": 85.9,
+      "lods": {
+        "lod0": {
+          "path": "/assets/polyhaven/models/rollershutter_door/rollershutter_door_lod0.glb",
+          "bytes": 167492,
+          "meshes": 2,
+          "primitives": 2,
+          "materials": 2,
+          "textures": 4,
+          "animations": 0,
+          "triangles": 1104,
+          "vertices": 1340,
+          "meshoptCompressed": true
+        },
+        "lod1": {
+          "path": "/assets/polyhaven/models/rollershutter_door/rollershutter_door_lod1.glb",
+          "bytes": 163840,
+          "meshes": 2,
+          "primitives": 2,
+          "materials": 2,
+          "textures": 4,
+          "animations": 0,
+          "triangles": 386,
+          "vertices": 630,
+          "meshoptCompressed": true
+        }
+      },
+      "files": [
+        {
+          "role": "glb",
+          "lod": 0,
+          "path": "/assets/polyhaven/models/rollershutter_door/rollershutter_door_lod0.glb",
+          "bytes": 167492
+        },
+        {
+          "role": "glb_lod1",
+          "lod": 1,
+          "path": "/assets/polyhaven/models/rollershutter_door/rollershutter_door_lod1.glb",
+          "bytes": 163840
+        }
+      ],
+      "rawGeometry": {
+        "meshes": 2,
+        "primitives": 2,
+        "materials": 2,
+        "textures": 4,
+        "animations": 0,
+        "triangles": 1104,
+        "vertices": 1340
+      },
+      "acquiredAt": "2026-11-30T03:29:13.313Z"
+    },
+    "utility_box_01": {
+      "id": "utility_box_01",
+      "name": "Utility Box 01",
+      "type": "model",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/utility_box_01",
+      "license": "CC0",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "district": "all_lagos",
+      "role": "NEPA / EKEDC utility power box",
+      "resolution": "512px_mobile_meshopt_glb",
+      "rawSourceResolution": "1k_gltf",
+      "rawDownloadBytes": 1977061,
+      "optimizedBytes": 303272,
+      "compressionRatioPct": 84.7,
+      "lods": {
+        "lod0": {
+          "path": "/assets/polyhaven/models/utility_box_01/utility_box_01_lod0.glb",
+          "bytes": 164248,
+          "meshes": 1,
+          "primitives": 1,
+          "materials": 1,
+          "textures": 3,
+          "animations": 0,
+          "triangles": 4404,
+          "vertices": 3629,
+          "meshoptCompressed": true
+        },
+        "lod1": {
+          "path": "/assets/polyhaven/models/utility_box_01/utility_box_01_lod1.glb",
+          "bytes": 139024,
+          "meshes": 1,
+          "primitives": 1,
+          "materials": 1,
+          "textures": 3,
+          "animations": 0,
+          "triangles": 1541,
+          "vertices": 1638,
+          "meshoptCompressed": true
+        }
+      },
+      "files": [
+        {
+          "role": "glb",
+          "lod": 0,
+          "path": "/assets/polyhaven/models/utility_box_01/utility_box_01_lod0.glb",
+          "bytes": 164248
+        },
+        {
+          "role": "glb_lod1",
+          "lod": 1,
+          "path": "/assets/polyhaven/models/utility_box_01/utility_box_01_lod1.glb",
+          "bytes": 139024
+        }
+      ],
+      "rawGeometry": {
+        "meshes": 1,
+        "primitives": 1,
+        "materials": 1,
+        "textures": 3,
+        "animations": 0,
+        "triangles": 4404,
+        "vertices": 3629
+      },
+      "acquiredAt": "2026-11-30T03:29:13.988Z"
+    },
+    "security_light": {
+      "id": "security_light",
+      "name": "Security Light",
+      "type": "model",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/security_light",
+      "license": "CC0",
+      "authors": {
+        "Maximilian Schuster": "All"
+      },
+      "district": "all_lagos",
+      "role": "Compound security floodlight",
+      "resolution": "512px_mobile_meshopt_glb",
+      "rawSourceResolution": "1k_gltf",
+      "rawDownloadBytes": 2390412,
+      "optimizedBytes": 404060,
+      "compressionRatioPct": 83.1,
+      "lods": {
+        "lod0": {
+          "path": "/assets/polyhaven/models/security_light/security_light_lod0.glb",
+          "bytes": 216604,
+          "meshes": 2,
+          "primitives": 3,
+          "materials": 2,
+          "textures": 3,
+          "animations": 0,
+          "triangles": 4668,
+          "vertices": 3542,
+          "meshoptCompressed": true
+        },
+        "lod1": {
+          "path": "/assets/polyhaven/models/security_light/security_light_lod1.glb",
+          "bytes": 187456,
+          "meshes": 2,
+          "primitives": 3,
+          "materials": 2,
+          "textures": 3,
+          "animations": 0,
+          "triangles": 1667,
+          "vertices": 1584,
+          "meshoptCompressed": true
+        }
+      },
+      "files": [
+        {
+          "role": "glb",
+          "lod": 0,
+          "path": "/assets/polyhaven/models/security_light/security_light_lod0.glb",
+          "bytes": 216604
+        },
+        {
+          "role": "glb_lod1",
+          "lod": 1,
+          "path": "/assets/polyhaven/models/security_light/security_light_lod1.glb",
+          "bytes": 187456
+        }
+      ],
+      "rawGeometry": {
+        "meshes": 2,
+        "primitives": 3,
+        "materials": 3,
+        "textures": 4,
+        "animations": 0,
+        "triangles": 4668,
+        "vertices": 3542
+      },
+      "acquiredAt": "2026-11-30T03:29:15.692Z"
+    },
+    "potted_plant_04": {
+      "id": "potted_plant_04",
+      "name": "Potted Plant 04",
+      "type": "model",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/potted_plant_04",
+      "license": "CC0",
+      "authors": {
+        "James Ray Cock": "All"
+      },
+      "district": "victoria_island",
+      "role": "Plaza / terrace potted plant",
+      "resolution": "512px_mobile_meshopt_glb",
+      "rawSourceResolution": "1k_gltf",
+      "rawDownloadBytes": 2122625,
+      "optimizedBytes": 438172,
+      "compressionRatioPct": 79.4,
+      "lods": {
+        "lod0": {
+          "path": "/assets/polyhaven/models/potted_plant_04/potted_plant_04_lod0.glb",
+          "bytes": 243792,
+          "meshes": 4,
+          "primitives": 4,
+          "materials": 1,
+          "textures": 3,
+          "animations": 0,
+          "triangles": 8929,
+          "vertices": 5882,
+          "meshoptCompressed": true
+        },
+        "lod1": {
+          "path": "/assets/polyhaven/models/potted_plant_04/potted_plant_04_lod1.glb",
+          "bytes": 194380,
+          "meshes": 4,
+          "primitives": 4,
+          "materials": 1,
+          "textures": 3,
+          "animations": 0,
+          "triangles": 3299,
+          "vertices": 2584,
+          "meshoptCompressed": true
+        }
+      },
+      "files": [
+        {
+          "role": "glb",
+          "lod": 0,
+          "path": "/assets/polyhaven/models/potted_plant_04/potted_plant_04_lod0.glb",
+          "bytes": 243792
+        },
+        {
+          "role": "glb_lod1",
+          "lod": 1,
+          "path": "/assets/polyhaven/models/potted_plant_04/potted_plant_04_lod1.glb",
+          "bytes": 194380
+        }
+      ],
+      "rawGeometry": {
+        "meshes": 4,
+        "primitives": 4,
+        "materials": 1,
+        "textures": 3,
+        "animations": 0,
+        "triangles": 8929,
+        "vertices": 5882
+      },
+      "acquiredAt": "2026-11-30T03:29:16.555Z"
+    },
+    "asphalt_04": {
+      "id": "asphalt_04",
+      "name": "Asphalt 04",
+      "type": "texture",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/asphalt_04",
+      "license": "CC0",
+      "authors": {
+        "Jenelle van Heerden": "Processing",
+        "Sergej Majboroda": "Photography"
+      },
+      "district": "ikeja_lagos_island",
+      "role": "Cracked Lagos tarmac road",
+      "resolution": "1024x1024_mobile_jpg",
+      "rawDownloadBytes": 2349586,
+      "optimizedBytes": 484466,
+      "compressionRatioPct": 79.4,
+      "files": [
+        {
+          "role": "diff",
+          "path": "/assets/polyhaven/textures/asphalt_04/asphalt_04_diff_1k.jpg",
+          "bytes": 259326,
+          "dimensions": "1024 1024",
+          "rawBytes": 880083,
+          "sourceMd5": "729a3299145b25982a48f2f9e05e7f21"
+        },
+        {
+          "role": "nor",
+          "path": "/assets/polyhaven/textures/asphalt_04/asphalt_04_nor_1k.jpg",
+          "bytes": 165720,
+          "dimensions": "1024 1024",
+          "rawBytes": 986045,
+          "sourceMd5": "a139f278feb78b7ac3136adbe8fe1b43"
+        },
+        {
+          "role": "rough",
+          "path": "/assets/polyhaven/textures/asphalt_04/asphalt_04_rough_1k.jpg",
+          "bytes": 59420,
+          "dimensions": "1024 1024",
+          "rawBytes": 483458,
+          "sourceMd5": "a5db0aefcaf7fb3c96b275dba63f0f4e"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:17.105Z"
+    },
+    "corrugated_iron": {
+      "id": "corrugated_iron",
+      "name": "Corrugated Iron",
+      "type": "texture",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/corrugated_iron",
+      "license": "CC0",
+      "authors": {
+        "Jenelle van Heerden": "Processing",
+        "Dimitrios Savva": "Photography"
+      },
+      "district": "lagos_island_ikeja",
+      "role": "Weathered zinc roofing",
+      "resolution": "1024x1024_mobile_jpg",
+      "rawDownloadBytes": 1930419,
+      "optimizedBytes": 373035,
+      "compressionRatioPct": 80.7,
+      "files": [
+        {
+          "role": "diff",
+          "path": "/assets/polyhaven/textures/corrugated_iron/corrugated_iron_diff_1k.jpg",
+          "bytes": 177035,
+          "dimensions": "1024 1024",
+          "rawBytes": 719557,
+          "sourceMd5": "fabb629c5ad6f427e6862bb4043564bd"
+        },
+        {
+          "role": "nor",
+          "path": "/assets/polyhaven/textures/corrugated_iron/corrugated_iron_nor_1k.jpg",
+          "bytes": 111677,
+          "dimensions": "1024 1024",
+          "rawBytes": 755185,
+          "sourceMd5": "02249d61a2b1839552938f35a20d075a"
+        },
+        {
+          "role": "rough",
+          "path": "/assets/polyhaven/textures/corrugated_iron/corrugated_iron_rough_1k.jpg",
+          "bytes": 84323,
+          "dimensions": "1024 1024",
+          "rawBytes": 455677,
+          "sourceMd5": "7c14b728587586e74be45a67cfe44160"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:17.531Z"
+    },
+    "yellow_plaster_02": {
+      "id": "yellow_plaster_02",
+      "name": "Yellow Plaster 02",
+      "type": "texture",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/yellow_plaster_02",
+      "license": "CC0",
+      "authors": {
+        "Rob Tuytel": "All"
+      },
+      "district": "lagos_island_ikeja",
+      "role": "Ochre/yellow Lagos wall plaster",
+      "resolution": "1024x1024_mobile_jpg",
+      "rawDownloadBytes": 2237605,
+      "optimizedBytes": 424549,
+      "compressionRatioPct": 81,
+      "files": [
+        {
+          "role": "diff",
+          "path": "/assets/polyhaven/textures/yellow_plaster_02/yellow_plaster_02_diff_1k.jpg",
+          "bytes": 127323,
+          "dimensions": "1024 1024",
+          "rawBytes": 647343,
+          "sourceMd5": "633b0c9fb1c6511fb20444278c9a4666"
+        },
+        {
+          "role": "nor",
+          "path": "/assets/polyhaven/textures/yellow_plaster_02/yellow_plaster_02_nor_1k.jpg",
+          "bytes": 241023,
+          "dimensions": "1024 1024",
+          "rawBytes": 1146017,
+          "sourceMd5": "0a869050e33b2b677fa772279c93a757"
+        },
+        {
+          "role": "rough",
+          "path": "/assets/polyhaven/textures/yellow_plaster_02/yellow_plaster_02_rough_1k.jpg",
+          "bytes": 56203,
+          "dimensions": "1024 1024",
+          "rawBytes": 444245,
+          "sourceMd5": "a7dadaf5bb0ef5c9fccd20f0dcdbaa52"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:18.021Z"
+    },
+    "herringbone_concrete_tile_03": {
+      "id": "herringbone_concrete_tile_03",
+      "name": "Herringbone Concrete Tile 03",
+      "type": "texture",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/herringbone_concrete_tile_03",
+      "license": "CC0",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "district": "ikeja_victoria_island",
+      "role": "Interlocking street pavers",
+      "resolution": "1024x1024_mobile_jpg",
+      "rawDownloadBytes": 1615479,
+      "optimizedBytes": 278282,
+      "compressionRatioPct": 82.8,
+      "files": [
+        {
+          "role": "diff",
+          "path": "/assets/polyhaven/textures/herringbone_concrete_tile_03/herringbone_concrete_tile_03_diff_1k.jpg",
+          "bytes": 153116,
+          "dimensions": "1024 1024",
+          "rawBytes": 679006,
+          "sourceMd5": "eedfe162af860421086e502b7fdd9929"
+        },
+        {
+          "role": "nor",
+          "path": "/assets/polyhaven/textures/herringbone_concrete_tile_03/herringbone_concrete_tile_03_nor_1k.jpg",
+          "bytes": 104941,
+          "dimensions": "1024 1024",
+          "rawBytes": 655773,
+          "sourceMd5": "e9be0fe949503f06a710c6fea63a453d"
+        },
+        {
+          "role": "rough",
+          "path": "/assets/polyhaven/textures/herringbone_concrete_tile_03/herringbone_concrete_tile_03_rough_1k.jpg",
+          "bytes": 20225,
+          "dimensions": "1024 1024",
+          "rawBytes": 280700,
+          "sourceMd5": "abc8f92db123f377011f5711822f0348"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:19.094Z"
+    },
+    "concrete_tile_facade": {
+      "id": "concrete_tile_facade",
+      "name": "Concrete Tile Facade",
+      "type": "texture",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/concrete_tile_facade",
+      "license": "CC0",
+      "authors": {
+        "Charlotte Baglioni": "All"
+      },
+      "district": "victoria_island_ikeja",
+      "role": "Modern office facade cladding",
+      "resolution": "1024x1024_mobile_jpg",
+      "rawDownloadBytes": 1898148,
+      "optimizedBytes": 353301,
+      "compressionRatioPct": 81.4,
+      "files": [
+        {
+          "role": "diff",
+          "path": "/assets/polyhaven/textures/concrete_tile_facade/concrete_tile_facade_diff_1k.jpg",
+          "bytes": 125399,
+          "dimensions": "1024 1024",
+          "rawBytes": 625160,
+          "sourceMd5": "73a90c8d921e477164100855aad21bc6"
+        },
+        {
+          "role": "nor",
+          "path": "/assets/polyhaven/textures/concrete_tile_facade/concrete_tile_facade_nor_1k.jpg",
+          "bytes": 202263,
+          "dimensions": "1024 1024",
+          "rawBytes": 936569,
+          "sourceMd5": "1433f810643d6bcbf50abdaf98fe9022"
+        },
+        {
+          "role": "rough",
+          "path": "/assets/polyhaven/textures/concrete_tile_facade/concrete_tile_facade_rough_1k.jpg",
+          "bytes": 25639,
+          "dimensions": "1024 1024",
+          "rawBytes": 336419,
+          "sourceMd5": "736c2fbe839fe1506e016974dc4cbbc0"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:20.094Z"
+    },
+    "kloofendal_48d_partly_cloudy_puresky": {
+      "id": "kloofendal_48d_partly_cloudy_puresky",
+      "name": "Kloofendal 48d Partly Cloudy (Pure Sky)",
+      "type": "hdri",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/kloofendal_48d_partly_cloudy_puresky",
+      "license": "CC0",
+      "authors": {
+        "Greg Zaal": "Original",
+        "Jarod Guest": "Sky edits"
+      },
+      "district": "all_lagos",
+      "role": "Midday tropical sun IBL",
+      "resolution": "1k_hdr",
+      "rawDownloadBytes": 1435119,
+      "optimizedBytes": 1435119,
+      "compressionRatioPct": 0,
+      "files": [
+        {
+          "role": "hdri",
+          "path": "/assets/polyhaven/hdris/kloofendal_48d_partly_cloudy_puresky/kloofendal_48d_partly_cloudy_puresky_1k.hdr",
+          "bytes": 1435119,
+          "sourceMd5": "c69498687e876bf68d2a8b8a62234eb9"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:20.339Z"
+    },
+    "sunset_jhbcentral": {
+      "id": "sunset_jhbcentral",
+      "name": "Joburg Central Sunset",
+      "type": "hdri",
+      "source": "polyhaven",
+      "sourceUrl": "https://polyhaven.com/a/sunset_jhbcentral",
+      "license": "CC0",
+      "authors": {
+        "Greg Zaal": "Processing",
+        "Dimitrios Savva": "Photography"
+      },
+      "district": "all_lagos",
+      "role": "Urban golden-hour sunset IBL",
+      "resolution": "1k_hdr",
+      "rawDownloadBytes": 1573705,
+      "optimizedBytes": 1573705,
+      "compressionRatioPct": 0,
+      "files": [
+        {
+          "role": "hdri",
+          "path": "/assets/polyhaven/hdris/sunset_jhbcentral/sunset_jhbcentral_1k.hdr",
+          "bytes": 1573705,
+          "sourceMd5": "97335a81ba615beb6f6ae0da707ecd75"
+        }
+      ],
+      "acquiredAt": "2026-11-30T03:29:20.395Z"
+    }
+  }
+}

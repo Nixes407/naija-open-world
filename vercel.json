@@ -1,0 +1,26 @@
+{
+  "functions": {
+    "api/polyhaven/**/*.js": {
+      "maxDuration": 15,
+      "memory": 256
+    },
+    "api/sketchfab/**/*.js": {
+      "maxDuration": 15,
+      "memory": 256
+    }
+  },
+  "headers": [
+    {
+      "source": "/api/polyhaven/(.*)",
+      "headers": [
+        { "key": "X-Powered-By-Assets", "value": "Poly Haven (CC0)" }
+      ]
+    },
+    {
+      "source": "/api/sketchfab/(.*)",
+      "headers": [
+        { "key": "X-Asset-Source", "value": "Sketchfab Data API v3" }
+      ]
+    }
+  ]
+}

@@ -1,0 +1,74 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <link rel="icon" href="data:," />
+  <title>Naija Open World — Phase 1 Isolated Asset Test Lab</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #0b1120; color: #f8fafc;
+      font-family: 'Inter', system-ui, -apple-system, sans-serif;
+    }
+    #lab-canvas { width: 100%; height: 100%; display: block; }
+    #lab-hud {
+      position: fixed; top: 12px; left: 12px; z-index: 20;
+      width: 345px; max-width: calc(100vw - 24px);
+      background: rgba(10, 15, 28, 0.90); backdrop-filter: blur(8px);
+      border: 1px solid rgba(56, 189, 248, 0.4); border-radius: 12px;
+      padding: 12px 14px; font-size: 11px; line-height: 1.45;
+      box-shadow: 0 12px 32px rgba(0,0,0,0.6);
+    }
+    .lab-title { font-size: 13px; font-weight: 900; color: #facc15; letter-spacing: 0.4px; }
+    .lab-sub { font-size: 10px; color: #94a3b8; margin-bottom: 8px; }
+    .lab-btns { display: flex; flex-wrap: wrap; gap: 5px; margin: 8px 0; }
+    .lab-btns button {
+      padding: 5px 8px; border-radius: 6px; border: 1px solid rgba(255,255,255,0.16);
+      background: rgba(30, 41, 59, 0.9); color: #e2e8f0; font-size: 10px; font-weight: 800; cursor: pointer;
+    }
+    .lab-btns button.active { background: #0284c7; border-color: #38bdf8; color: #fff; }
+    #lab-stats {
+      padding: 7px 8px; border-radius: 8px; background: rgba(255,255,255,0.05);
+      font-family: ui-monospace, SFMono-Regular, monospace; font-size: 10px; color: #cbd5e1;
+      margin-bottom: 8px;
+    }
+    #lab-checklist { max-height: 220px; overflow-y: auto; font-size: 10px; }
+    .chk-row { display: flex; justify-content: space-between; padding: 3px 0; border-bottom: 1px solid rgba(255,255,255,0.07); }
+    .ok { color: #4ade80; font-weight: 800; }
+    .fail { color: #f87171; font-weight: 800; }
+    #lab-credit {
+      position: fixed; bottom: 10px; right: 12px; z-index: 20;
+      padding: 6px 10px; border-radius: 8px; background: rgba(10,15,28,0.86);
+      border: 1px solid rgba(56,189,248,0.35); font-size: 10px; color: #7dd3fc;
+    }
+    #lab-credit a { color: #38bdf8; font-weight: 800; text-decoration: none; }
+  </style>
+</head>
+<body>
+  <canvas id="lab-canvas"></canvas>
+
+  <div id="lab-hud">
+    <div class="lab-title">PHASE 1 ISOLATED ASSET TEST LAB</div>
+    <div class="lab-sub">Separate sandbox — live game world (/) untouched</div>
+    <div id="lab-stats">Loading Phase 1 Poly Haven CC0 assets...</div>
+    <div class="lab-btns">
+      <button type="button" data-cam="diorama" class="active">Lagos Street Diorama</button>
+      <button type="button" data-cam="models">4 Models Close-Up</button>
+      <button type="button" data-cam="lod1">LOD1 Distance (34m)</button>
+      <button type="button" data-hdri="kloofendal_48d_partly_cloudy_puresky" class="active">Midday HDRI</button>
+      <button type="button" data-hdri="sunset_jhbcentral">Sunset HDRI</button>
+      <button type="button" id="btn-dispose-test">Test Dispose</button>
+    </div>
+    <div id="lab-checklist"></div>
+  </div>
+
+  <div id="lab-credit">
+    Powered by <a href="https://polyhaven.com" target="_blank" rel="noopener noreferrer">Poly Haven</a> (CC0) ·
+    <a href="/">← Back to Live Game</a>
+  </div>
+
+  <script type="module" src="/src/test/Phase1AssetLab.js"></script>
+</body>
+</html>

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import { RGBELoader } from 'three/examples/jsm/loaders/RGBELoader.js';
 import { MeshoptDecoder } from 'three/examples/jsm/libs/meshopt_decoder.module.js';
 import * as SkeletonUtils from 'three/examples/jsm/utils/SkeletonUtils.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -62,6 +63,189 @@ class AssetManager {
     this._nepaMaterials = [];
     this._nepaPowerOn = true;
     this._nightFactor = 0;
+    this._polyHavenManifest = null;
+    this._polyHavenMatCache = new Map();
+    this._polyHavenHdriCache = new Map();
+    this.rgbeLoader = new RGBELoader();
+  }
+
+  /* ------------------------------------------------------------------------ */
+  /* Curated Poly Haven Local Manifest Registry (CC0 — Powered by Poly Haven) */
+  /* ------------------------------------------------------------------------ */
+
+  /**
+   * Load locally approved Poly Haven assets from `/assets/polyhaven/manifest.json`.
+   * Never downloads assets from the live API during gameplay — only reads persisted
+   * local assets previously validated & acquired via `scripts/polyhaven-acquire.mjs`.
+   */
+  async loadPolyHavenManifest() {
+    if (this._polyHavenManifest) return this._polyHavenManifest;
+    try {
+      const res = await fetch('/assets/polyhaven/manifest.json');
+      if (!res.ok) throw new Error(`HTTP ${res.status}`);
+      this._polyHavenManifest = await res.json();
+    } catch {
+      this._polyHavenManifest = { credit: 'Powered by Poly Haven', license: 'CC0', assets: {} };
+    }
+    return this._polyHavenManifest;
+  }
+
+  getPolyHavenAssetMetadata(assetId) {
+    return this._polyHavenManifest?.assets?.[assetId] || null;
+  }
+
+  /**
+   * Load a locally approved Poly Haven model (Meshopt GLB) with LOD0 + simplified LOD1.
+   * Shares decoded GPU materials between LOD0 and LOD1 to keep Android VRAM lean.
+   */
+  async loadPolyHavenModel(assetId, { lod = 0, castShadow = false, receiveShadow = true } = {}) {
+    const manifest = await this.loadPolyHavenManifest();
+    const meta = manifest?.assets?.[assetId];
+    if (!meta || meta.type !== 'model') {
+      throw new Error(`Poly Haven model "${assetId}" is not registered in local manifest.json`);
+    }
+    const targetPath =
+      (lod === 1 && meta.lods?.lod1?.path) ||
+      meta.lods?.lod0?.path ||
+      (meta.files || []).find((f) => f.role === 'glb' || f.role === 'gltf')?.path;
+    if (!targetPath) {
+      throw new Error(`Poly Haven model "${assetId}" has no local glTF/GLB entry`);
+    }
+    const gltf = await this._loadGLTF(targetPath);
+    const clone = gltf.scene.clone(true);
+    clone.traverse((c) => {
+      if (!c.isMesh) return;
+      c.castShadow = castShadow;
+      c.receiveShadow = receiveShadow;
+      if (c.material?.map) c.material.map.colorSpace = THREE.SRGBColorSpace;
+    });
+    clone.userData.polyHaven = {
+      id: assetId,
+      name: meta.name,
+      authors: meta.authors,
+      license: 'CC0',
+      lod,
+      animationsCount: gltf.animations?.length || 0,
+    };
+    return clone;
+  }
+
+  /**
+   * Build a Three.js THREE.LOD node combining LOD0 (near) and simplified LOD1 (far).
+   * Reuses decoded materials from LOD0 on LOD1 so GPU texture memory is never duplicated.
+   */
+  async loadPolyHavenLODModel(assetId, { lodDistance = 26, castShadow = false, receiveShadow = true } = {}) {
+    const manifest = await this.loadPolyHavenManifest();
+    const meta = manifest?.assets?.[assetId];
+    const lod0 = await this.loadPolyHavenModel(assetId, { lod: 0, castShadow, receiveShadow });
+    const lodObj = new THREE.LOD();
+    lodObj.addLevel(lod0, 0);
+
+    if (meta?.lods?.lod1?.path) {
+      const lod1 = await this.loadPolyHavenModel(assetId, { lod: 1, castShadow: false, receiveShadow });
+      // Share LOD0 materials onto LOD1 meshes to avoid duplicate GPU texture uploads
+      const lod0Mats = [];
+      lod0.traverse((c) => { if (c.isMesh && c.material) lod0Mats.push(c.material); });
+      let mIdx = 0;
+      lod1.traverse((c) => {
+        if (!c.isMesh) return;
+        if (lod0Mats[mIdx]) {
+          c.material = lod0Mats[mIdx];
+        }
+        mIdx++;
+      });
+      lodObj.addLevel(lod1, lodDistance);
+    }
+
+    lodObj.userData.polyHaven = lod0.userData.polyHaven;
+    return lodObj;
+  }
+
+  /**
+   * Create (and cache/share) a PBR MeshStandardMaterial from a locally approved
+   * Poly Haven texture entry so repeated surfaces reuse GPU textures.
+   */
+  async createPolyHavenPBRMaterial(assetId, { repeatX = 1, repeatY = 1, roughness = 0.88, metalness = 0.0 } = {}) {
+    const cacheKey = `${assetId}|${repeatX}|${repeatY}|${roughness}|${metalness}`;
+    if (this._polyHavenMatCache.has(cacheKey)) {
+      return this._polyHavenMatCache.get(cacheKey);
+    }
+    const manifest = await this.loadPolyHavenManifest();
+    const meta = manifest?.assets?.[assetId];
+    if (!meta || meta.type !== 'texture') {
+      throw new Error(`Poly Haven texture "${assetId}" is not registered in local manifest.json`);
+    }
+    const byRole = Object.fromEntries((meta.files || []).map((f) => [f.role, f.path]));
+    const load = (p, srgb) => {
+      if (!p) return null;
+      const t = this.texLoader.load(p);
+      t.wrapS = THREE.RepeatWrapping;
+      t.wrapT = THREE.RepeatWrapping;
+      t.repeat.set(repeatX, repeatY);
+      t.anisotropy = IS_MOBILE ? 2 : 4;
+      if (srgb) t.colorSpace = THREE.SRGBColorSpace;
+      return t;
+    };
+    const mat = new THREE.MeshStandardMaterial({
+      map: load(byRole.diff, true),
+      normalMap: load(byRole.nor, false),
+      roughnessMap: load(byRole.rough || byRole.arm, false),
+      roughness,
+      metalness,
+    });
+    mat.userData.polyHaven = { id: assetId, name: meta.name, authors: meta.authors, license: 'CC0' };
+    this._polyHavenMatCache.set(cacheKey, mat);
+    return mat;
+  }
+
+  /**
+   * Load a locally approved Poly Haven 1K .hdr into a PMREM environment map
+   * and immediately dispose intermediate equirectangular GPU resources.
+   */
+  async loadPolyHavenHDRI(assetId, renderer) {
+    if (this._polyHavenHdriCache.has(assetId)) {
+      return this._polyHavenHdriCache.get(assetId);
+    }
+    const manifest = await this.loadPolyHavenManifest();
+    const meta = manifest?.assets?.[assetId];
+    if (!meta || meta.type !== 'hdri') {
+      throw new Error(`Poly Haven HDRI "${assetId}" is not registered in local manifest.json`);
+    }
+    const hdrPath = (meta.files || []).find((f) => f.role === 'hdri')?.path;
+    if (!hdrPath) throw new Error(`Missing .hdr path for "${assetId}"`);
+
+    const equirect = await this.rgbeLoader.loadAsync(hdrPath);
+    equirect.mapping = THREE.EquirectangularReflectionMapping;
+    const pmrem = new THREE.PMREMGenerator(renderer);
+    pmrem.compileEquirectangularShader();
+    const envRT = pmrem.fromEquirectangular(equirect);
+    equirect.dispose();
+    pmrem.dispose();
+
+    const bundle = { envMap: envRT.texture, renderTarget: envRT, meta };
+    this._polyHavenHdriCache.set(assetId, bundle);
+    return bundle;
+  }
+
+  /**
+   * Memory-conscious disposal helper for temporary or scene-swapped 3D objects.
+   */
+  disposeObject3D(root, { disposeSharedTextures = false } = {}) {
+    if (!root) return;
+    root.traverse((obj) => {
+      if (obj.geometry) obj.geometry.dispose();
+      if (obj.material) {
+        const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+        for (const m of mats) {
+          if (disposeSharedTextures) {
+            for (const key of ['map', 'normalMap', 'roughnessMap', 'metalnessMap', 'aoMap', 'emissiveMap']) {
+              if (m[key]) m[key].dispose();
+            }
+          }
+          m.dispose();
+        }
+      }
+    });
   }
 
   /* ------------------------------------------------------------------------ */

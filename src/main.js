@@ -29,6 +29,10 @@ import HousingSystem from './systems/HousingSystem.js';
 import DrivingAndPoliceSystem from './systems/DrivingAndPoliceSystem.js';
 import InventorySystem from './systems/InventorySystem.js';
 import PhoneUI from './ui/PhoneUI.js';
+import PolyHavenBrowserModal from './ui/PolyHavenBrowserModal.js';
+import polyHavenClient from './systems/PolyHavenClient.js';
+import sketchfabClient from './systems/SketchfabClient.js';
+import unifiedAssetRegistry from './systems/UnifiedAssetRegistry.js';
 import { getPhoneById } from './systems/PhoneCatalog.js';
 import {
   hasBananaIslandAccess,
@@ -353,11 +357,18 @@ window.addEventListener('keydown', (e) => {
 });
 
 // Debug handle from the browser console:
+const settingsCreditsModal = new PolyHavenBrowserModal();
+assets.loadPolyHavenManifest();
+
 window.Naija = {
   renderer, input, time, player, mobileControls,
   worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, lagosBillboards, assets,
   playerState, cloudSave, statsHUD, miniMap, regionHUD, transportSystem,
   missionSystem, economySystem, housingSystem, drivingSystem, inventorySystem, phoneUI,
+  polyHaven: polyHavenClient,
+  sketchfab: sketchfabClient,
+  assetRegistry: unifiedAssetRegistry,
+  settingsCreditsModal,
   triggerContextualAct, triggerFightAction,
   regions: LAGOS_REGIONS,
 };
