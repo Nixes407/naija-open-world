@@ -135,6 +135,7 @@ export default defineConfig({
         phase1Test: path.resolve(import.meta.dirname, 'phase1-test.html'),
         phase2Test: path.resolve(import.meta.dirname, 'phase2-test.html'),
         phase25Test: path.resolve(import.meta.dirname, 'phase25-test.html'),
+        phase26Test: path.resolve(import.meta.dirname, 'phase26-test.html'),
       },
     },
   },
