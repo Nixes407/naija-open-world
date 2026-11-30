@@ -284,6 +284,7 @@ export default class PhoneUI {
           Visit <b>Computer Village Ikeja</b> or <b>Yaba Tech Hub</b> to buy or swap for a newer iPhone or Samsung!
         </div>
         <div style="display:grid;grid-template-columns:1fr 1fr;gap:6px;margin-bottom:7px">
+          <button type="button" data-phone-action="open-graphics" style="grid-column:1 / -1;padding:8px;border-radius:9px;border:1px solid rgba(52,211,153,0.45);background:linear-gradient(135deg,#008751,#10b981);color:#022c22;font-size:10.5px;font-weight:900;cursor:pointer">⚙ GRAPHICS SETTINGS</button>
           <button type="button" data-phone-action="cloud-save" style="padding:8px;border-radius:9px;border:none;background:#0284c7;color:#fff;font-size:10px;font-weight:800;cursor:pointer">CLOUD BACKUP</button>
           <button type="button" data-phone-action="open-menu" style="padding:8px;border-radius:9px;border:none;background:#475569;color:#fff;font-size:10px;font-weight:800;cursor:pointer">CREDITS / API</button>
         </div>
@@ -358,6 +359,8 @@ export default class PhoneUI {
           this._launchExternal(() => this.miniMap?.openFullMap?.());
         } else if (act === 'open-menu') {
           this._launchExternal(() => window.dispatchEvent(new CustomEvent('naija:togglePause')));
+        } else if (act === 'open-graphics') {
+          this._launchExternal(() => window.dispatchEvent(new CustomEvent('naija:openGraphicsSettings')));
         } else if (act === 'cloud-save') {
           btn.textContent = 'SAVING...';
           try {

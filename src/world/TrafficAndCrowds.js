@@ -114,7 +114,47 @@ export default class TrafficAndCrowds {
     this._chatterEl = null;
     this._chatterTimer = 0;
     this._lastChatterIdx = -1;
+
+    // Graphics-profile driven LOD & crowd budgets (preserves all Lagos lanes & markets!)
+    this._vehicleCullDist = IS_MOBILE ? 175 : 290;
+    this._npcCullDist = IS_MOBILE ? 95 : 160;
+    this._maxVisibleNpcs = RIGGED_NPC_POOL_SIZE;
+    this._npcAnimIntervalSec = 0;
+    this._npcAnimAccum = 0;
+    this._visibleVehicles = 0;
+    this._visibleNpcs = 0;
+
     this._buildChatterPill();
+  }
+
+  /** Connects real Lagos traffic & rigged pedestrian budgets to active graphics profile. */
+  setGraphicsProfile(profile) {
+    if (!profile) return;
+    if (typeof profile.vehicleCullDistance === 'number') {
+      this._vehicleCullDist = Math.max(70, profile.vehicleCullDistance);
+    }
+    if (typeof profile.npcCullDistance === 'number') {
+      this._npcCullDist = Math.max(40, profile.npcCullDistance);
+    }
+    if (typeof profile.maxVisibleNPCs === 'number') {
+      this._maxVisibleNpcs = Math.max(4, Math.min(RIGGED_NPC_POOL_SIZE, profile.maxVisibleNPCs));
+    }
+    if (typeof profile.npcAnimIntervalSec === 'number') {
+      this._npcAnimIntervalSec = Math.max(0, profile.npcAnimIntervalSec);
+    }
+  }
+
+  getGraphicsStats() {
+    return {
+      vehicleCullDistance: this._vehicleCullDist,
+      npcCullDistance: this._npcCullDist,
+      maxVisibleNPCs: this._maxVisibleNpcs,
+      npcAnimIntervalSec: this._npcAnimIntervalSec,
+      visibleVehicles: this._visibleVehicles,
+      visibleNPCs: this._visibleNpcs,
+      totalVehicles: this._vehicles.length,
+      totalNpcPool: this._npcPool.length,
+    };
   }
 
   _buildChatterPill() {
@@ -477,6 +517,8 @@ export default class TrafficAndCrowds {
     this._elapsed += safeDt;
 
     const jamPulse = 0.5 + 0.5 * Math.sin(this._elapsed * 0.34);
+    const vehicleCullSq = this._vehicleCullDist * this._vehicleCullDist;
+    let visibleVehicles = 0;
 
     // 1. Update Live Lagos Vehicles & Go-Slow Queues
     for (const { lane, cars } of this._lanes) {
@@ -548,14 +590,17 @@ export default class TrafficAndCrowds {
         }
         this._syncCarTransform(car);
 
-        // Distance-cull far vehicles so invisible traffic costs ZERO GPU draw calls!
-        const cullSq = IS_MOBILE ? 175 * 175 : 290 * 290;
+        // Distance-cull far vehicles using active graphics profile budget!
         const d2 = (playerPos.x - cx) ** 2 + (playerPos.z - cz) ** 2;
-        car.group.visible = d2 < cullSq;
+        const vis = d2 < vehicleCullSq;
+        car.group.visible = vis;
+        if (vis) visibleVehicles += 1;
       }
     }
+    this._visibleVehicles = visibleVehicles;
 
     // 2. Stream & Animate Real Rigged 3D Human NPCs around the player!
+    let visibleNpcs = 0;
     if (this._npcReady) {
       this._poolSyncTimer -= safeDt;
       if (this._poolSyncTimer <= 0) {
@@ -563,7 +608,20 @@ export default class TrafficAndCrowds {
         this._reassignPoolToNearest(playerPos);
       }
 
-      const npcCullSq = IS_MOBILE ? 95 * 95 : 160 * 160;
+      const npcCullSq = this._npcCullDist * this._npcCullDist;
+      let shouldStepAnim = true;
+      let animStepDt = safeDt;
+      if (this._npcAnimIntervalSec > 0) {
+        this._npcAnimAccum += safeDt;
+        if (this._npcAnimAccum >= this._npcAnimIntervalSec) {
+          animStepDt = this._npcAnimAccum;
+          this._npcAnimAccum = 0;
+          shouldStepAnim = true;
+        } else {
+          shouldStepAnim = false;
+        }
+      }
+
       for (let i = 0; i < this._npcPool.length; i++) {
         const npc = this._npcPool[i];
         const a = npc.anchor;
@@ -595,13 +653,17 @@ export default class TrafficAndCrowds {
         }
 
         const nd2 = (playerPos.x - a.x) ** 2 + (playerPos.z - a.z) ** 2;
-        const visible = nd2 < npcCullSq;
+        const visible = i < this._maxVisibleNpcs && nd2 < npcCullSq;
         npc.wrapper.visible = visible;
         npc.wrapper.position.set(a.x, 0.02, a.z);
         npc.wrapper.rotation.y = a.yaw;
-        if (visible) npc.mixer.update(safeDt);
+        if (visible) {
+          visibleNpcs += 1;
+          if (shouldStepAnim) npc.mixer.update(animStepDt);
+        }
       }
     }
+    this._visibleNpcs = visibleNpcs;
 
     // 3. Diegetic Lagos Market & Go-Slow Chatter Ticker
     if (this._chatterEl) {

@@ -16,7 +16,29 @@ export default class WaterSystem {
     this._group.name = 'water';
     this._clock  = new THREE.Clock();
     this._normalTex = null;
+    this._waterMat = null;
+    this._wavesEnabled = true;
     scene.add(this._group);
+  }
+
+  setGraphicsProfile(profile) {
+    if (!profile) return;
+    this._wavesEnabled = profile.waterWavesEnabled !== false;
+    if (this._waterMat) {
+      const ns = typeof profile.waterNormalScale === 'number' ? profile.waterNormalScale : 0.45;
+      this._waterMat.normalScale.set(ns, ns);
+      if (typeof profile.waterRoughness === 'number') {
+        this._waterMat.roughness = profile.waterRoughness;
+      }
+    }
+  }
+
+  getGraphicsStats() {
+    return {
+      wavesEnabled: this._wavesEnabled,
+      normalScale: this._waterMat ? Number(this._waterMat.normalScale.x.toFixed(2)) : 0,
+      roughness: this._waterMat ? Number(this._waterMat.roughness.toFixed(2)) : 0,
+    };
   }
 
   _createWaterNormalTexture() {
@@ -87,6 +109,7 @@ export default class WaterSystem {
       normalMap: this._normalTex,
       normalScale: new THREE.Vector2(0.55, 0.55),
     });
+    this._waterMat = waterMat;
 
     const lagoon = new THREE.Mesh(waterGeo, waterMat);
     lagoon.position.set(x, -0.25, lagoonCenterZ);
@@ -229,6 +252,7 @@ export default class WaterSystem {
   }
 
   update() {
+    if (!this._wavesEnabled) return;
     const t = this._clock.getElapsedTime();
     if (this._normalTex) {
       this._normalTex.offset.set(t * 0.025, t * 0.018);

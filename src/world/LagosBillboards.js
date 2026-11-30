@@ -464,14 +464,23 @@ function createAnimatedVideoBillboardScreen() {
 
   // Draw initial hero frame immediately so even frame 1 looks sharp!
   drawFrame(0.8);
+  let redrawIntervalSec = 0.085;
 
   return {
     canvas,
     texture: tex,
+    setInterval(sec) {
+      if (typeof sec === 'number' && Number.isFinite(sec)) {
+        redrawIntervalSec = Math.max(0.05, Math.min(0.5, sec));
+      }
+    },
+    getInterval() {
+      return redrawIntervalSec;
+    },
     update(dt) {
       elapsed += Math.min(dt || 0.016, 0.1);
-      // Throttle canvas video redraw to ~12fps so mobile GPU stays buttery smooth!
-      if (elapsed - lastDraw >= 0.085) {
+      // Throttle canvas video redraw based on active graphics profile!
+      if (elapsed - lastDraw >= redrawIntervalSec) {
         lastDraw = elapsed;
         drawFrame(elapsed);
       }
@@ -884,6 +893,8 @@ export function buildLagosBillboards(scene, { buildingData = [], economySpots = 
   group.userData.placedBillboards = placedBillboards;
   group.userData.videoCanvas = videoEngine.canvas;
   group.userData.update = (dt) => videoEngine.update(dt);
+  group.userData.setQualityInterval = (sec) => videoEngine.setInterval(sec);
+  group.userData.getQualityInterval = () => videoEngine.getInterval();
   return group;
 }
 

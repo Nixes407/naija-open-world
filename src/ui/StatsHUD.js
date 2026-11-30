@@ -24,8 +24,17 @@ export default class StatsHUD {
     this._bindState();
   }
 
-  setHandlers({ onFullscreen, onPhone, onBag, onFight, onAct } = {}) {
-    this._handlers = { onFullscreen, onPhone, onBag, onFight, onAct };
+  setHandlers({ onFullscreen, onPhone, onBag, onFight, onAct, onGraphics } = {}) {
+    this._handlers = { onFullscreen, onPhone, onBag, onFight, onAct, onGraphics };
+  }
+
+  setGraphicsBadge(label, isAuto = false) {
+    if (!this._els.gfxBtn) return;
+    this._els.gfxBtn.textContent = label || 'GFX';
+    this._els.gfxBtn.style.borderColor = isAuto
+      ? 'rgba(52, 211, 153, 0.58)'
+      : 'rgba(251, 191, 36, 0.58)';
+    this._els.gfxBtn.style.color = isAuto ? '#6ee7b7' : '#fcd34d';
   }
 
   _build() {
@@ -173,6 +182,19 @@ export default class StatsHUD {
       });
       return b;
     };
+
+    const gfxBtn = mkStripBtn('GFX', {
+      borderColor: 'rgba(52, 211, 153, 0.55)',
+      background: 'rgba(16, 185, 129, 0.16)',
+      color: '#6ee7b7',
+    }, () => {
+      if (this._handlers.onGraphics) this._handlers.onGraphics();
+      else window.dispatchEvent(new CustomEvent('naija:openGraphicsSettings'));
+    });
+    gfxBtn.id = 'gta-hud-gfx-btn';
+    gfxBtn.title = 'Graphics Settings (G)';
+    this._els.gfxBtn = gfxBtn;
+    strip.appendChild(gfxBtn);
 
     strip.appendChild(mkStripBtn('ADS', {
       borderColor: 'rgba(255, 215, 0, 0.5)',

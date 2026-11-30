@@ -212,13 +212,35 @@ export class Renderer {
     // Real Poly Haven 360° Sky IBL Environment (WebGL2 uses PMREM; WebGPU binds equirectangular directly!)
     this._pmrem = null;
     this._envRT = null;
+    this._iblTexture = null;
     if (!this.isWebGPU) {
       this._pmrem = new THREE.PMREMGenerator(this.webgl);
       this._pmrem.compileEquirectangularShader();
       this._envRT = this._pmrem.fromScene(new RoomEnvironment(), 0.04);
-      this.scene.environment = this._envRT.texture;
+      this._iblTexture = this._envRT.texture;
+      this.scene.environment = this._iblTexture;
     }
     this.scene.environmentIntensity = this.isMobile ? 0.85 : 1.18;
+
+    // Active Universal Adaptive Graphics profile state (read every frame by updateEnvironment & resize)
+    this._gfx = {
+      tier: this.isMobile ? 'MEDIUM' : 'HIGH',
+      resolutionScale: this.isMobile ? 0.96 : 1.0,
+      shadowsEnabled: true,
+      shadowMapSize: this.isMobile ? 1024 : 2048,
+      shadowExtent: this.isMobile ? 42 : 60,
+      shadowUpdateEveryN: this.isMobile ? 2 : 1,
+      shadowRadius: this.isMobile ? 1.5 : 2.5,
+      anisotropy: this.isMobile ? 4 : 8,
+      useEnvIBL: true,
+      envIntensityScale: this.isMobile ? 0.85 : 1.15,
+      hemiBounceLift: 1.0,
+      fogNear: this.isMobile ? 65 : 85,
+      fogFar: this.isMobile ? 270 : 420,
+      cameraFar: 4000,
+      starsEnabled: true,
+    };
+    this._shadowFrameCounter = 0;
 
     /* --------------------------------- Camera -------------------------------- */
     this.camera = new THREE.PerspectiveCamera(60, 1, 0.1, 4000);
@@ -337,8 +359,9 @@ export class Renderer {
         loaded++;
         if (applyEnv) {
           if (this.isWebGPU) {
-            this.scene.environment = tex;
-            this.scene.environmentIntensity = this.isMobile ? 0.72 : 1.05;
+            this._iblTexture = tex;
+            this.scene.environment = this._gfx.useEnvIBL ? tex : null;
+            this.scene.environmentIntensity = this._gfx.useEnvIBL ? this._gfx.envIntensityScale : 0;
             if (this.sky?.material?.isMeshBasicMaterial) {
               this.sky.material.map = tex;
               this.sky.material.color.setHex(0xffffff);
@@ -347,8 +370,9 @@ export class Renderer {
           } else if (this._pmrem) {
             const prevRT = this._envRT;
             this._envRT = this._pmrem.fromEquirectangular(tex);
-            this.scene.environment = this._envRT.texture;
-            this.scene.environmentIntensity = this.isMobile ? 0.65 : 0.95;
+            this._iblTexture = this._envRT.texture;
+            this.scene.environment = this._gfx.useEnvIBL ? this._iblTexture : null;
+            this.scene.environmentIntensity = this._gfx.useEnvIBL ? this._gfx.envIntensityScale : 0;
             prevRT?.dispose();
           }
         }
@@ -591,12 +615,9 @@ export class Renderer {
     const fog = this.scene.fog;
     this._fogColor.copy(this._horizonColor).lerp(this._tmpColor.setHex(COLORS.nightSkyTop), env.nightness * 0.35);
     fog.color.copy(this._fogColor);
-    // Atmospheric Lagos tropical haze — lets landmarks stay visible on the horizon.
-    fog.near = this.isMobile ? 65 : 85;
-    fog.far = this.isMobile ? 270 : 420;
-
-    // Scale IBL sky reflections with daylight so cars & glass dim realistically at night.
-    this.scene.environmentIntensity = 0.16 + 0.54 * day + 0.20 * twilight;
+    // Atmospheric Lagos tropical haze — driven by active graphics profile.
+    fog.near = this._gfx.fogNear;
+    fog.far = this._gfx.fogFar;
 
     // Drive NEPA-powered streetlamps, glowing shop signs & lit apartment windows.
     assets.updateNightLighting(smoothstep(0.18, 0.72, env.nightness + twilight * 0.45));
@@ -614,7 +635,9 @@ export class Renderer {
     this.sunLight.position.copy(focus).addScaledVector(this._sunDir, 140);
     this.sunLight.target.position.copy(focus);
     this.sunLight.target.updateMatrixWorld();
-    this.sunLight.shadow.camera.updateProjectionMatrix();
+    if (this._gfx.shadowsEnabled) {
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+    }
 
     // Sky dome bounce light. At dawn and dusk the sun is level with the soil so
     // the directional light barely reaches it (NdotL ~ 0); the warm glow around
@@ -630,7 +653,7 @@ export class Renderer {
       .setHex(COLORS.soilBounce)
       .lerp(this._tmpColor.setHex(COLORS.nightBounce), env.nightness);
     const mobileLift = this.isMobile ? 0.42 : 0.16;
-    this.hemiLight.intensity = 0.36 + mobileLift + 0.72 * day + 0.88 * twilight;
+    this.hemiLight.intensity = (0.36 + mobileLift + 0.72 * day + 0.88 * twilight) * (this._gfx.hemiBounceLift || 1.0);
 
     /* -------------------------------- Moonlight ------------------------------- */
     this.moonLight.color.setHex(COLORS.moon);
@@ -640,12 +663,15 @@ export class Renderer {
     this.moonLight.target.updateMatrixWorld();
 
     /* --------------------------------- Stars --------------------------------- */
-    // Stars only come out once the sun is properly below the horizon.
+    // Stars only come out once the sun is properly below the horizon (respecting profile toggle).
     this.stars.material.opacity = THREE.MathUtils.clamp((-env.elevation - 0.02) * 3.2, 0, 1);
-    this.stars.visible = this.stars.material.opacity > 0.01;
+    this.stars.visible = Boolean(this._gfx.starsEnabled) && this.stars.material.opacity > 0.01;
 
     this.skyUniforms.uNightness.value = env.nightness;
-    this.scene.environmentIntensity = (this.isMobile ? 0.88 : 1.22) * (0.34 + 0.66 * (1 - env.nightness));
+    this.scene.environment = this._gfx.useEnvIBL ? this._iblTexture : null;
+    this.scene.environmentIntensity = this._gfx.useEnvIBL
+      ? (this._gfx.envIntensityScale * (0.34 + 0.66 * (1 - env.nightness)))
+      : 0;
 
     // WebGPU sky dome texture switching (Day / Sunset / Night) without GLSL ShaderMaterial
     if (this.isWebGPU && this.sky?.material?.isMeshBasicMaterial) {
@@ -679,12 +705,189 @@ export class Renderer {
     const width = this.canvas.clientWidth || window.innerWidth;
     const height = this.canvas.clientHeight || window.innerHeight;
 
-    const maxDpr = this.isMobile ? 1.5 : 2;
-    this.webgl.setPixelRatio(Math.min(window.devicePixelRatio || 1, maxDpr) * (this.pixelRatioScale ?? 1));
+    const scale = this._gfx?.resolutionScale ?? 1;
+    this.webgl.setPixelRatio(scale);
     this.webgl.setSize(width, height, false);
 
     this.camera.aspect = width / Math.max(height, 1);
     this.camera.updateProjectionMatrix();
+  }
+
+  /**
+   * Sets exact effective pixel ratio / render scale (called by MainGameGraphicsManager
+   * for both fixed profile scales and smooth Dynamic Resolution Scaling).
+   */
+  setResolutionScale(scale) {
+    const clamped = THREE.MathUtils.clamp(Number(scale) || 1, 0.5, 2.0);
+    if (this._gfx) this._gfx.resolutionScale = clamped;
+    this.pixelRatioScale = clamped;
+    this.resize();
+    return clamped;
+  }
+
+  /** Returns the actual GPU drawing-buffer dimensions in physical pixels. */
+  getBackingResolution() {
+    const dom = this.webgl?.domElement;
+    if (dom) {
+      return { width: dom.width || 0, height: dom.height || 0 };
+    }
+    const size = new THREE.Vector2();
+    this.webgl?.getDrawingBufferSize?.(size);
+    return { width: Math.round(size.x), height: Math.round(size.y) };
+  }
+
+  /**
+   * Advances throttled shadow-map cadence before render().
+   * On MEDIUM (shadowUpdateEveryN = 2), renders shadows at 30Hz (half GPU cost).
+   * On HIGH (shadowUpdateEveryN = 1), renders shadows every frame.
+   * On LOW (shadowsEnabled = false), skips shadow pass entirely.
+   */
+  prepareFrameShadows() {
+    if (!this.webgl?.shadowMap) return;
+    if (!this._gfx.shadowsEnabled) {
+      this.webgl.shadowMap.enabled = false;
+      return;
+    }
+    const n = this._gfx.shadowUpdateEveryN || 1;
+    if (n <= 1) {
+      this.webgl.shadowMap.autoUpdate = true;
+      return;
+    }
+    this.webgl.shadowMap.autoUpdate = false;
+    this._shadowFrameCounter = (this._shadowFrameCounter + 1) % n;
+    if (this._shadowFrameCounter === 0) {
+      this.webgl.shadowMap.needsUpdate = true;
+    }
+  }
+
+  /**
+   * Applies a complete Universal Adaptive Graphics profile (LOW / MEDIUM / HIGH)
+   * directly to the main game's WebGL2/WebGPU renderer, shadows, IBL, textures,
+   * fog, camera range, and starfield.
+   */
+  applyGraphicsProfile(profile, resolutionScale = null) {
+    if (!profile) return;
+
+    const nextShadowsEnabled = Boolean(profile.shadowsEnabled);
+    const targetScale = resolutionScale !== null ? resolutionScale : profile.drsStartScale;
+
+    this._gfx = {
+      tier: profile.id,
+      resolutionScale: targetScale,
+      shadowsEnabled: nextShadowsEnabled,
+      shadowMapSize: profile.shadowMapSize || 1024,
+      shadowExtent: profile.shadowExtent || 0,
+      shadowUpdateEveryN: profile.shadowUpdateEveryN ?? 1,
+      shadowRadius: profile.shadowRadius ?? 1.5,
+      anisotropy: profile.anisotropy || 1,
+      useEnvIBL: Boolean(profile.useEnvIBL),
+      envIntensityScale: profile.envIntensityScale ?? 1.0,
+      hemiBounceLift: profile.hemiBounceLift ?? 1.0,
+      fogNear: profile.fogNear ?? 74,
+      fogFar: profile.fogFar ?? 335,
+      cameraFar: Math.max(2200, profile.cameraFar || 3200),
+      starsEnabled: Boolean(profile.starsEnabled),
+    };
+
+    this.quality = String(profile.id || 'medium').toLowerCase();
+    this.qualityTier = profile.id === 'HIGH' ? 0 : (profile.id === 'MEDIUM' ? 1 : 2);
+
+    // 1. Resolution & Pixel Ratio
+    this.setResolutionScale(targetScale);
+
+    // 2. Shadow Quality, Distance & Cadence
+    if (this.webgl.shadowMap) {
+      this.webgl.shadowMap.enabled = nextShadowsEnabled;
+    }
+    this.sunLight.castShadow = nextShadowsEnabled;
+    if (nextShadowsEnabled) {
+      const ext = this._gfx.shadowExtent || 46;
+      this.sunLight.shadow.camera.left = -ext;
+      this.sunLight.shadow.camera.right = ext;
+      this.sunLight.shadow.camera.top = ext;
+      this.sunLight.shadow.camera.bottom = -ext;
+      this.sunLight.shadow.camera.updateProjectionMatrix();
+      this.sunLight.shadow.radius = this._gfx.shadowRadius;
+
+      if (this.sunLight.shadow.mapSize.width !== this._gfx.shadowMapSize) {
+        this.sunLight.shadow.map?.dispose();
+        this.sunLight.shadow.map = null;
+        this.sunLight.shadow.mapSize.set(this._gfx.shadowMapSize, this._gfx.shadowMapSize);
+      }
+      if (this.webgl.shadowMap) {
+        this.webgl.shadowMap.autoUpdate = this._gfx.shadowUpdateEveryN <= 1;
+        this.webgl.shadowMap.needsUpdate = true;
+      }
+      this._shadowFrameCounter = 0;
+    } else if (this.webgl.shadowMap) {
+      this.webgl.shadowMap.autoUpdate = false;
+      this.webgl.shadowMap.needsUpdate = false;
+    }
+
+    // 3. Camera Far & Fog Range
+    if (this.camera.far !== this._gfx.cameraFar) {
+      this.camera.far = this._gfx.cameraFar;
+      this.camera.updateProjectionMatrix();
+    }
+    if (this.scene.fog) {
+      this.scene.fog.near = this._gfx.fogNear;
+      this.scene.fog.far = this._gfx.fogFar;
+    }
+
+    // 4. Environment IBL Reflections
+    this.scene.environment = this._gfx.useEnvIBL ? this._iblTexture : null;
+    this.scene.environmentIntensity = this._gfx.useEnvIBL ? this._gfx.envIntensityScale : 0;
+
+    // 5. Texture Anisotropic Filtering (Three.js WebGLPrograms automatically handles
+    //    shadowMap & environment shader program caching without forcing m.needsUpdate = true!)
+    const maxHwAniso = this.webgl?.capabilities?.getMaxAnisotropy?.() || 1;
+    const targetAniso = Math.max(1, Math.min(this._gfx.anisotropy, maxHwAniso));
+    const seenTextures = new Set();
+
+    this.scene.traverse((obj) => {
+      if (!obj.isMesh || !obj.material) return;
+      const mats = Array.isArray(obj.material) ? obj.material : [obj.material];
+      for (const m of mats) {
+        if (!m) continue;
+        for (const texKey of ['map', 'normalMap', 'roughnessMap']) {
+          const tex = m[texKey];
+          if (tex && tex.isTexture && !seenTextures.has(tex)) {
+            seenTextures.add(tex);
+            if (tex.anisotropy !== targetAniso) {
+              tex.anisotropy = targetAniso;
+              if (tex.image) tex.needsUpdate = true;
+            }
+          }
+        }
+      }
+    });
+
+    // 6. Stars visibility gate
+    if (!this._gfx.starsEnabled && this.stars) {
+      this.stars.visible = false;
+    }
+  }
+
+  /** Live diagnostic snapshot of actual GPU/Three.js renderer settings. */
+  getGraphicsDiagnostics() {
+    const backing = this.getBackingResolution();
+    return {
+      tier: this._gfx.tier,
+      pixelRatio: this.webgl.getPixelRatio(),
+      backingWidth: backing.width,
+      backingHeight: backing.height,
+      shadowsEnabled: Boolean(this.webgl.shadowMap?.enabled && this.sunLight.castShadow),
+      shadowMapSize: this.sunLight.shadow.mapSize.width,
+      shadowExtent: Math.abs(this.sunLight.shadow.camera.right),
+      shadowUpdateEveryN: this._gfx.shadowUpdateEveryN,
+      anisotropy: this._gfx.anisotropy,
+      useEnvIBL: Boolean(this.scene.environment),
+      environmentIntensity: Number((this.scene.environmentIntensity || 0).toFixed(2)),
+      fogNear: this.scene.fog?.near ?? 0,
+      fogFar: this.scene.fog?.far ?? 0,
+      cameraFar: this.camera.far,
+      starsEnabled: Boolean(this._gfx.starsEnabled),
+    };
   }
 
   render() {

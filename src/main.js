@@ -34,6 +34,8 @@ import polyHavenClient from './systems/PolyHavenClient.js';
 import sketchfabClient from './systems/SketchfabClient.js';
 import unifiedAssetRegistry from './systems/UnifiedAssetRegistry.js';
 import { getPhoneById } from './systems/PhoneCatalog.js';
+import MainGameGraphicsManager from './graphics/MainGameGraphicsManager.js';
+import MainGameGraphicsUI from './graphics/MainGameGraphicsUI.js';
 import {
   hasBananaIslandAccess,
   LAGOS_MAP_CONFIG,
@@ -341,12 +343,87 @@ mobileControls.setHandlers({
   onBag: () => inventorySystem.toggle(),
 });
 
+// ── Universal Adaptive Graphics System (Main Game Integration) ──────────────
+const _gfxParams = new URLSearchParams(window.location.search);
+const _urlGfxMode = _gfxParams.get('gfx');
+const _urlGfxDrs = _gfxParams.has('drs') ? _gfxParams.get('drs') !== '0' : null;
+const _urlDeviceSim = _gfxParams.get('device') || null;
+
+let hasCreatedCharacter = false;
+let creatorOpen = false;
+let graphicsUI = null;
+
+function stepAndRenderForBenchmark() {
+  const env = time.environment();
+  renderer.updateEnvironment(env, player.position);
+  trafficAndCrowds.update(0.016, player.position, null);
+  waterSystem.update();
+  renderer.prepareFrameShadows?.();
+  renderer.render();
+}
+
+const graphicsManager = new MainGameGraphicsManager({
+  renderer,
+  systems: {
+    traffic: trafficAndCrowds,
+    water: waterSystem,
+    billboards: lagosBillboards,
+  },
+  simulationPreset: _urlDeviceSim,
+  isGameplayActive: () => hasCreatedCharacter && !creatorOpen && !(graphicsUI && graphicsUI.isOpen()),
+  callbacks: {
+    onChange: (state) => {
+      graphicsUI?.syncState(state);
+      const isAuto = state.selectedMode === 'RECOMMENDED';
+      const shortTier = state.activeTier === 'MEDIUM' ? 'MED' : state.activeTier;
+      statsHUD.setGraphicsBadge(isAuto ? `AUTO·${shortTier}` : `GFX:${shortTier}`, isAuto);
+    },
+    onWarning: () => {
+      graphicsUI?.syncState(graphicsManager.getStateSnapshot());
+    },
+  },
+});
+
+const savedGfxPrefs = graphicsManager.getSavedPreferences();
+graphicsUI = new MainGameGraphicsUI({
+  initialDiagnosticsExpanded: Boolean(savedGfxPrefs.diagnosticsExpanded),
+  onSelectMode: (mode) => {
+    graphicsManager.setMode(mode, { stepAndRender: stepAndRenderForBenchmark });
+  },
+  onToggleDRS: (enabled) => {
+    graphicsManager.setDRSEnabled(enabled);
+  },
+  onRestoreRecommended: () => {
+    graphicsManager.restoreRecommended(stepAndRenderForBenchmark);
+  },
+  onRerunBenchmark: () => {
+    graphicsManager.runBenchmarkAndRecommend(stepAndRenderForBenchmark, { persist: true });
+  },
+  onDismissWarning: () => {
+    graphicsManager.dismissWarning();
+  },
+  onToggleDiagnostics: (expanded) => {
+    graphicsManager.setDiagnosticsExpanded(expanded);
+  },
+});
+
+window.addEventListener('naija:openGraphicsSettings', () => graphicsUI.open());
+const overlayGraphicsBtn = document.getElementById('overlay-graphics-btn');
+if (overlayGraphicsBtn) {
+  overlayGraphicsBtn.addEventListener('click', (e) => {
+    e.stopPropagation();
+    graphicsUI.open();
+  });
+  overlayGraphicsBtn.addEventListener('touchstart', (e) => e.stopPropagation(), { passive: true });
+}
+
 statsHUD.setHandlers({
   onFullscreen: () => fullscreen.toggle(),
   onPhone: () => phoneUI.toggle(),
   onBag: () => inventorySystem.toggle(),
   onFight: () => triggerFightAction(),
   onAct: () => triggerContextualAct(),
+  onGraphics: () => graphicsUI.open(),
 });
 
 window.addEventListener('keydown', (e) => {
@@ -354,6 +431,7 @@ window.addEventListener('keydown', (e) => {
   if (tag === 'input' || tag === 'textarea') return;
   if (e.code === 'KeyE') triggerContextualAct();
   else if (e.code === 'KeyQ') triggerFightAction();
+  else if (e.code === 'KeyG' && !creatorOpen) graphicsUI.toggle();
 });
 
 // Debug handle from the browser console:
@@ -365,6 +443,8 @@ window.Naija = {
   worldBuilder, ambientDetails, streetFurniture, trafficAndCrowds, lagosBillboards, assets,
   playerState, cloudSave, statsHUD, miniMap, regionHUD, transportSystem,
   missionSystem, economySystem, housingSystem, drivingSystem, inventorySystem, phoneUI,
+  graphics: graphicsManager,
+  graphicsUI,
   polyHaven: polyHavenClient,
   sketchfab: sketchfabClient,
   assetRegistry: unifiedAssetRegistry,
@@ -405,10 +485,8 @@ const DISTRICT_SPAWNS = {
   BananaIsland: LAGOS_REGIONS.banana_island.spawn,
 };
 
-let hasCreatedCharacter = false;
-let creatorOpen = false;
-
 async function startPlaying() {
+  if (graphicsUI.isOpen()) return;
   overlay.classList.add('hidden');
 
   // Already created character: clicking canvas/overlay simply re-locks pointer!
@@ -466,6 +544,7 @@ async function startPlaying() {
 
 overlay.addEventListener('click', startPlaying);
 canvas.addEventListener('click', () => {
+  if (graphicsUI.isOpen()) return;
   if (hasCreatedCharacter) {
     input.requestPointerLock();
   } else {
@@ -475,13 +554,23 @@ canvas.addEventListener('click', () => {
 
 document.addEventListener('pointerlockchange', () => {
   const locked = document.pointerLockElement === canvas;
-  overlay.classList.toggle('hidden', locked);
+  if (locked) {
+    overlay.classList.add('hidden');
+  } else if (!graphicsUI.isOpen()) {
+    overlay.classList.remove('hidden');
+  }
 });
 
 window.addEventListener('keydown', (event) => {
-  if (event.code === 'Escape') overlay.classList.remove('hidden');
-  if (event.code === 'KeyR') player.respawn(0, 0);
-  if (event.code === 'KeyT') {
+  if (event.code === 'Escape') {
+    if (graphicsUI.isOpen()) {
+      graphicsUI.close();
+    } else {
+      overlay.classList.remove('hidden');
+    }
+  }
+  if (event.code === 'KeyR' && !graphicsUI.isOpen()) player.respawn(0, 0);
+  if (event.code === 'KeyT' && !graphicsUI.isOpen()) {
     console.info(`[Naija] Time speed x${time.cycleTimeScale()}`);
   }
 });
@@ -495,17 +584,16 @@ let fpsAccumulator = 0;
 let fpsFrames = 0;
 let hudAccumulator = 0;
 
-/**
- * Adaptive quality: the game targets 60fps and must never sit under 30fps.
- * When the measured framerate stays low the renderer steps down a quality tier
- * (shadow resolution, then resolution scale, then shadows off) and steps back
- * up again once there is headroom.
- */
 const quality = {
   smoothedFps: 60,
-  cooldown: 3,
 };
 
+/**
+ * Tracks smoothed FPS for the compact GTA HUD readout.
+ * Actual graphics quality & adaptation are owned exclusively by
+ * MainGameGraphicsManager so manual modes (LOW/MEDIUM/HIGH) are never
+ * silently overridden and RECOMMENDED adapts safely with hysteresis.
+ */
 function updateFps(dt) {
   fpsAccumulator += dt;
   fpsFrames += 1;
@@ -516,20 +604,6 @@ function updateFps(dt) {
   fpsFrames = 0;
 
   quality.smoothedFps = quality.smoothedFps * 0.5 + fps * 0.5;
-  quality.cooldown -= FPS_SAMPLE_SECONDS;
-  if (quality.cooldown > 0) return;
-
-  const lastTier = Renderer.QUALITY_TIERS.length - 1;
-  const targetMinFps = renderer.isMobile ? 32 : 45;
-  if (quality.smoothedFps < targetMinFps && renderer.qualityTier < lastTier) {
-    renderer.setQualityTier(renderer.qualityTier + 1);
-    quality.cooldown = 1.5;
-    console.info(`[Naija] Quality -> ${renderer.quality} (${quality.smoothedFps.toFixed(0)} fps)`);
-  } else if (quality.smoothedFps > 56 && renderer.qualityTier > 0) {
-    renderer.setQualityTier(renderer.qualityTier - 1);
-    quality.cooldown = 10;
-    console.info(`[Naija] Quality -> ${renderer.quality} (${quality.smoothedFps.toFixed(0)} fps)`);
-  }
 }
 
 function updateClockHud(dt) {
@@ -541,7 +615,10 @@ function updateClockHud(dt) {
   hudPhase.textContent = time.phase;
   hudDay.textContent = `Day ${time.day}`;
   const calls = renderer.getDrawCalls();
-  hudStats.innerHTML = `<b>${Math.round(quality.smoothedFps)}</b> fps &middot; ${calls} draws &middot; ${renderer.quality}`;
+  const gfxLabel = graphicsManager.selectedMode === 'RECOMMENDED'
+    ? `AUTO (${graphicsManager.activeTier})`
+    : graphicsManager.activeTier;
+  hudStats.innerHTML = `<b>${Math.round(quality.smoothedFps)}</b> fps &middot; ${calls} draws &middot; ${gfxLabel}`;
 
   const activeDistrict = worldBuilder.getDistrictAt(player.position.x, player.position.z);
   const wanted = drivingSystem.wantedStars || 0;
@@ -561,15 +638,18 @@ function updateClockHud(dt) {
 /* Frame loop                                                                  */
 /* -------------------------------------------------------------------------- */
 
-let lastTime = performance.now();
+let lastTime = 0;
 let cloudSyncAccum = 0;
 
 function frame(now) {
   requestAnimationFrame(frame);
 
-  // Clamp dt so a backgrounded tab or a slow frame cannot teleport the player.
-  const dt = Math.min((now - lastTime) / 1000, 0.1);
-  lastTime = now;
+  // Measure real wall-clock frame interval safely without a frame-1 startup spike.
+  const frameNow = performance.now();
+  const rawFrameMs = lastTime > 0 ? Math.max(0.5, frameNow - lastTime) : 16.67;
+  const dt = Math.min(rawFrameMs / 1000, 0.1);
+  lastTime = frameNow;
+  const cpuStart = performance.now();
 
   // 1. World clock.
   time.update(dt);
@@ -622,8 +702,12 @@ function frame(now) {
 
   waterSystem.update();
 
-  // 4. Draw.
+  const cpuUpdateMs = performance.now() - cpuStart;
+
+  // 4. Universal Adaptive Graphics pre-render (safe DRS + shadow cadence) -> Draw -> post-render.
+  graphicsManager.preRender(rawFrameMs);
   renderer.render();
+  graphicsManager.postRender({ rawFrameMs, cpuUpdateMs });
 
   // 5. Mobile overlay: mirror the world clock into the on-screen time chip.
   //    TimeSystem exposes formatTime() (e.g. "06:32 AM") - there is no
@@ -645,7 +729,7 @@ function frame(now) {
 /* Boot                                                                        */
 /* -------------------------------------------------------------------------- */
 
-function boot() {
+async function boot() {
   renderer.resize();
   renderer.updateEnvironment(time.environment(), player.position);
 
@@ -653,11 +737,18 @@ function boot() {
   hudPhase.textContent = time.phase;
   hudDay.textContent = `Day ${time.day}`;
 
+  await graphicsManager.initialize({
+    stepAndRender: stepAndRenderForBenchmark,
+    urlMode: _urlGfxMode,
+    urlDrs: _urlGfxDrs,
+  });
+
+  lastTime = performance.now();
   renderer.canvas.focus();
   requestAnimationFrame(frame);
 
   console.info(
-    `%cNaija Open World%c Lagos engine ready (${renderer.backendName}). Click the world to capture the mouse.`,
+    `%cNaija Open World%c Lagos engine ready (${renderer.backendName} · GFX ${graphicsManager.selectedMode}/${graphicsManager.activeTier}). Click the world to capture the mouse.`,
     'color:#FFD700;font-weight:bold',
     'color:inherit',
   );
