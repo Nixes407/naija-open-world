@@ -16,6 +16,8 @@ const DEFAULT_PREFS = Object.freeze({
   drsEnabled: true,
   diagnosticsExpanded: false,
   lastDetectedTier: null,
+  dismissedWarningTier: null,
+  lastWarningDismissedAt: null,
   updatedAt: null,
 });
 
@@ -55,6 +57,8 @@ export default class GraphicsPreferencesStore {
         drsEnabled: typeof parsed?.drsEnabled === 'boolean' ? parsed.drsEnabled : true,
         diagnosticsExpanded: typeof parsed?.diagnosticsExpanded === 'boolean' ? parsed.diagnosticsExpanded : false,
         lastDetectedTier: parsed?.lastDetectedTier ? normalizeQualityTier(parsed.lastDetectedTier) : null,
+        dismissedWarningTier: parsed?.dismissedWarningTier ? normalizeQualityTier(parsed.dismissedWarningTier) : null,
+        lastWarningDismissedAt: typeof parsed?.lastWarningDismissedAt === 'number' ? parsed.lastWarningDismissedAt : null,
         updatedAt: typeof parsed?.updatedAt === 'number' ? parsed.updatedAt : null,
         restoredFromStorage: true,
         storageAvailable: true,
@@ -78,6 +82,12 @@ export default class GraphicsPreferencesStore {
       lastDetectedTier: partial.lastDetectedTier !== undefined
         ? (partial.lastDetectedTier ? normalizeQualityTier(partial.lastDetectedTier) : null)
         : current.lastDetectedTier,
+      dismissedWarningTier: partial.dismissedWarningTier !== undefined
+        ? (partial.dismissedWarningTier ? normalizeQualityTier(partial.dismissedWarningTier) : null)
+        : current.dismissedWarningTier,
+      lastWarningDismissedAt: partial.lastWarningDismissedAt !== undefined
+        ? (typeof partial.lastWarningDismissedAt === 'number' ? partial.lastWarningDismissedAt : null)
+        : current.lastWarningDismissedAt,
       updatedAt: Date.now(),
     };
     this._memoryFallback = { ...next };
@@ -95,7 +105,12 @@ export default class GraphicsPreferencesStore {
   }
 
   restoreRecommended() {
-    return this.save({ mode: 'RECOMMENDED', drsEnabled: true });
+    return this.save({
+      mode: 'RECOMMENDED',
+      drsEnabled: true,
+      dismissedWarningTier: null,
+      lastWarningDismissedAt: null,
+    });
   }
 
   clear() {

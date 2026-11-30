@@ -197,6 +197,24 @@ const UI_CSS = `
   font-size: 10px;
   color: #94a3b8;
 }
+.ugfx-diag-note {
+  grid-column: 1 / -1;
+  display: none;
+  margin-top: 3px;
+  padding: 5px 7px;
+  border-radius: 7px;
+  background: rgba(120, 53, 15, 0.38);
+  border: 1px solid rgba(251, 191, 36, 0.42);
+  color: #fde68a;
+  font-size: 10px;
+  line-height: 1.35;
+}
+.ugfx-diag-note.visible { display: block; }
+.ugfx-diag-note.kept {
+  background: rgba(15, 23, 42, 0.72);
+  border-color: rgba(148, 163, 184, 0.30);
+  color: #cbd5e1;
+}
 
 /* ── Performance Warning Banner (Manual Mode) ── */
 .ugfx-warn-banner {
@@ -204,7 +222,7 @@ const UI_CSS = `
   z-index: 42;
   top: max(56px, calc(env(safe-area-inset-top) + 50px));
   left: max(8px, env(safe-area-inset-left));
-  width: min(360px, calc(100vw - 16px));
+  width: min(392px, calc(100vw - 16px));
   background: rgba(69, 26, 3, 0.96);
   border: 1.5px solid rgba(251, 191, 36, 0.88);
   border-radius: 12px;
@@ -216,8 +234,30 @@ const UI_CSS = `
   gap: 8px;
 }
 .ugfx-warn-banner.visible { display: flex; }
+.ugfx-warn-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .ugfx-warn-title { font-size: 12px; font-weight: 800; color: #fef08a; }
-.ugfx-warn-msg { font-size: 11px; color: #fef3c7; line-height: 1.4; }
+.ugfx-warn-sim {
+  display: none;
+  background: rgba(251, 191, 36, 0.18);
+  border: 1px solid rgba(251, 191, 36, 0.65);
+  color: #fde68a;
+  border-radius: 999px;
+  padding: 1px 7px;
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.2px;
+}
+.ugfx-warn-sim.visible { display: inline-block; }
+.ugfx-warn-msg { font-size: 11px; color: #fef3c7; line-height: 1.42; }
+.ugfx-warn-why {
+  font-size: 10px;
+  color: #fde68a;
+  background: rgba(0, 0, 0, 0.25);
+  border-radius: 7px;
+  padding: 5px 7px;
+  line-height: 1.35;
+  font-variant-numeric: tabular-nums;
+}
 .ugfx-warn-actions { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* ── Graphics Settings Modal ── */
@@ -525,11 +565,15 @@ export default class GraphicsSettingsUI {
 
       <!-- Manual Performance Warning Banner -->
       <div class="ugfx-warn-banner" id="ugfx-warn-banner" role="alert">
-        <div class="ugfx-warn-title">Performance Notice</div>
+        <div class="ugfx-warn-head">
+          <div class="ugfx-warn-title">Performance Notice</div>
+          <span class="ugfx-warn-sim" id="ugfx-warn-sim">Simulated QA Load</span>
+        </div>
         <div class="ugfx-warn-msg" id="ugfx-warn-msg"></div>
+        <div class="ugfx-warn-why" id="ugfx-warn-why"></div>
         <div class="ugfx-warn-actions">
           <button type="button" class="ugfx-btn primary" id="ugfx-warn-rec">Use Recommended</button>
-          <button type="button" class="ugfx-btn" id="ugfx-warn-lower">Lower 1 Tier</button>
+          <button type="button" class="ugfx-btn" id="ugfx-warn-lower">Switch to Lower Tier</button>
           <button type="button" class="ugfx-btn" id="ugfx-warn-keep">Keep Current</button>
         </div>
       </div>
@@ -554,6 +598,8 @@ export default class GraphicsSettingsUI {
           <div class="ugfx-kv"><span class="ugfx-k">Memory</span><span class="ugfx-v" id="ugfx-d-mem">--</span></div>
           <div class="ugfx-kv full"><span class="ugfx-k">Renderer</span><span class="ugfx-v" id="ugfx-d-renderer">--</span></div>
           <div class="ugfx-kv"><span class="ugfx-k">Frame (50/95)</span><span class="ugfx-v" id="ugfx-d-ft">--</span></div>
+          <div class="ugfx-kv"><span class="ugfx-k">Max / Source</span><span class="ugfx-v" id="ugfx-d-src">--</span></div>
+          <div class="ugfx-kv"><span class="ugfx-k">Frame Jitter</span><span class="ugfx-v" id="ugfx-d-jit">--</span></div>
           <div class="ugfx-kv"><span class="ugfx-k">CPU Update</span><span class="ugfx-v" id="ugfx-d-cpu">--</span></div>
           <div class="ugfx-kv"><span class="ugfx-k">Draw Calls</span><span class="ugfx-v" id="ugfx-d-draws">--</span></div>
           <div class="ugfx-kv"><span class="ugfx-k">Triangles</span><span class="ugfx-v" id="ugfx-d-tris">--</span></div>
@@ -561,6 +607,8 @@ export default class GraphicsSettingsUI {
           <div class="ugfx-kv"><span class="ugfx-k">DRS Status</span><span class="ugfx-v" id="ugfx-d-drs">--</span></div>
           <div class="ugfx-kv"><span class="ugfx-k">Traffic / NPCs</span><span class="ugfx-v" id="ugfx-d-ent">--</span></div>
           <div class="ugfx-kv"><span class="ugfx-k">Rigged / Proxy</span><span class="ugfx-v" id="ugfx-d-rig">--</span></div>
+          <div class="ugfx-kv full"><span class="ugfx-k">Warn Policy</span><span class="ugfx-v" id="ugfx-d-gate">--</span></div>
+          <div class="ugfx-diag-note" id="ugfx-d-warn-note"></div>
           <div class="ugfx-diag-foot">
             <span id="ugfx-d-adapt">Status: Monitoring</span>
             <span id="ugfx-d-storage">Saved locally</span>
@@ -645,6 +693,8 @@ export default class GraphicsSettingsUI {
       dMem: q('#ugfx-d-mem'),
       dRenderer: q('#ugfx-d-renderer'),
       dFt: q('#ugfx-d-ft'),
+      dSrc: q('#ugfx-d-src'),
+      dJit: q('#ugfx-d-jit'),
       dCpu: q('#ugfx-d-cpu'),
       dDraws: q('#ugfx-d-draws'),
       dTris: q('#ugfx-d-tris'),
@@ -652,6 +702,8 @@ export default class GraphicsSettingsUI {
       dDrs: q('#ugfx-d-drs'),
       dEnt: q('#ugfx-d-ent'),
       dRig: q('#ugfx-d-rig'),
+      dGate: q('#ugfx-d-gate'),
+      dWarnNote: q('#ugfx-d-warn-note'),
       dAdapt: q('#ugfx-d-adapt'),
       dStorage: q('#ugfx-d-storage'),
       modalBackdrop: q('#ugfx-modal-backdrop'),
@@ -663,7 +715,9 @@ export default class GraphicsSettingsUI {
       mBench: q('#ugfx-m-bench'),
       mStorage: q('#ugfx-m-storage'),
       warnBanner: q('#ugfx-warn-banner'),
+      warnSim: q('#ugfx-warn-sim'),
       warnMsg: q('#ugfx-warn-msg'),
+      warnWhy: q('#ugfx-warn-why'),
       warnLower: q('#ugfx-warn-lower'),
     };
 
@@ -804,14 +858,65 @@ export default class GraphicsSettingsUI {
   showWarning(warning) {
     if (!warning) {
       this._els.warnBanner.classList.remove('visible');
+      this._els.warnSim.classList.remove('visible');
       this._warnSuggestedTier = null;
       return;
     }
     this._warnSuggestedTier = warning.suggestedTier;
+    this._els.warnSim.classList.toggle('visible', Boolean(warning.simulated));
     this._els.warnMsg.textContent =
-      `${warning.reason} Your manual ${warning.currentTier} setting has not been changed. Switch to ${warning.suggestedTier} or RECOMMENDED for smoother pacing?`;
-    this._els.warnLower.textContent = `Switch to ${warning.suggestedTier}`;
+      `Your manual ${warning.currentTier} setting has NOT been changed. ${warning.reason} Choose an option below:`;
+    this._els.warnWhy.textContent =
+      `Why: ${warning.diagnosticSummary || warning.reason}`;
+    this._els.warnLower.textContent = `Switch to Lower Tier (${warning.suggestedTier})`;
     this._els.warnBanner.classList.add('visible');
+  }
+
+  _updateWarningDiagnostics(state) {
+    const el = this._els.dWarnNote;
+    const gateEl = this._els.dGate;
+    const active = state.warning;
+    const adapt = state.perf?.adaptation || {};
+    const policy = state.warningPolicy?.tiers?.[state.activeTier] || null;
+    const cdMs = adapt.warningCooldownRemainingMs || 0;
+    const baseCdSec = Math.round((state.warningPolicy?.cooldownMs || 180000) / 1000);
+
+    if (gateEl) {
+      if (state.selectedMode === 'RECOMMENDED') {
+        gateEl.textContent = 'Auto-adaptation enabled';
+      } else if (!policy) {
+        gateEl.textContent = 'Disabled on manual LOW';
+      } else if (active) {
+        gateEl.textContent = `Notice active (>=${policy.p50ThresholdMs}ms / ${(policy.holdDurationMs / 1000).toFixed(0)}s)`;
+      } else if (adapt.warningSuppressedForTier === state.selectedMode) {
+        gateEl.textContent = cdMs > 0
+          ? `Suppressed (${state.selectedMode} kept · ${Math.min(baseCdSec, Math.ceil(cdMs / 1000))}s cd)`
+          : `Suppressed (${state.selectedMode} kept)`;
+      } else if (cdMs > 0) {
+        gateEl.textContent = `Cooldown ${Math.min(baseCdSec, Math.ceil(cdMs / 1000))}s / ${baseCdSec}s`;
+      } else {
+        gateEl.textContent = `>=${policy.p50ThresholdMs}ms for ${(policy.holdDurationMs / 1000).toFixed(0)}s (cd ${baseCdSec}s)`;
+      }
+    }
+
+    if (!el) return;
+    if (active) {
+      el.textContent = `Notice (${active.simulated ? 'Simulated QA' : 'Live'}): ${active.diagnosticSummary}`;
+      el.classList.add('visible');
+      el.classList.remove('kept');
+    } else if (adapt.warningSuppressedForTier && state.selectedMode === adapt.warningSuppressedForTier) {
+      const cdSec = Math.min(baseCdSec, Math.ceil(cdMs / 1000));
+      const whyPart = adapt.lastWarningDetail ? ` · last: P50 ${adapt.lastWarningDetail.measuredP50Ms}ms` : '';
+      el.textContent = `Kept ${adapt.warningSuppressedForTier}: warning suppressed${cdSec > 0 ? ` (cooldown ${cdSec}s)` : ''}${whyPart}`;
+      el.classList.add('visible', 'kept');
+    } else if (cdMs > 0 && state.selectedMode !== 'RECOMMENDED') {
+      const cdSec = Math.min(baseCdSec, Math.ceil(cdMs / 1000));
+      el.textContent = `Manual ${state.activeTier} locked · warning cooldown ${cdSec}s`;
+      el.classList.add('visible', 'kept');
+    } else {
+      el.classList.remove('visible', 'kept');
+      el.textContent = '';
+    }
   }
 
   _setVal(el, text, muted = false) {
@@ -876,13 +981,14 @@ export default class GraphicsSettingsUI {
     this._setVal(this._els.dRenderer, renF.text, renF.muted);
 
     this.showWarning(state.warning || null);
+    if (state.perf?.samples > 0) {
+      this._renderMetrics(state);
+    } else {
+      this._updateWarningDiagnostics(state);
+    }
   }
 
-  updateLiveMetrics(state, dt) {
-    this._hudClock += dt;
-    if (this._hudClock < 0.25) return;
-    this._hudClock = 0;
-
+  _renderMetrics(state) {
     const p = state.perf;
     const avgFps = p.avgFps || p.fps || 0;
     this._els.fps.textContent = `${avgFps} FPS`;
@@ -893,7 +999,10 @@ export default class GraphicsSettingsUI {
     this._els.drsChip.textContent = state.drsEnabled ? `DRS ${p.drsScale.toFixed(2)}x` : `LOCK ${p.drsScale.toFixed(2)}x`;
 
     const fmtMs = (v) => (v >= 100 ? v.toFixed(0) : v.toFixed(1));
-    this._els.dFt.textContent = `${fmtMs(p.p50Ms)} / ${fmtMs(p.p95Ms)} ms`;
+    this._els.dFt.textContent = `${fmtMs(p.p50Ms)}/${fmtMs(p.p95Ms)}ms`;
+    const srcLabel = p.simulatedMetrics ? 'Sim QA' : 'Live';
+    this._els.dSrc.textContent = `${fmtMs(p.maxMs)}ms · ${srcLabel}`;
+    this._els.dJit.textContent = `±${fmtMs(p.jitterMs)} ms`;
     this._els.dCpu.textContent = `${p.avgCpuMs.toFixed(1)} ms`;
     this._els.dDraws.textContent = `${p.drawCalls} (pk ${p.peakDrawCalls})`;
     this._els.dTris.textContent = p.triangles >= 1000 ? `${(p.triangles / 1000).toFixed(1)}k` : `${p.triangles}`;
@@ -902,6 +1011,14 @@ export default class GraphicsSettingsUI {
     this._els.dEnt.textContent = `${p.activeVehicles}v / ${p.visibleNPCs}n`;
     this._els.dRig.textContent = `${p.riggedNPCs}r / ${p.proxyNPCs}p`;
     this._els.dAdapt.textContent = `Status: ${p.adaptation?.status || 'Monitoring'}`;
+    this._updateWarningDiagnostics(state);
+  }
+
+  updateLiveMetrics(state, dt) {
+    this._hudClock += dt;
+    if (this._hudClock < 0.25) return;
+    this._hudClock = 0;
+    this._renderMetrics(state);
   }
 
   dispose() {

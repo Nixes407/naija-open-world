@@ -17,6 +17,44 @@ import { QUALITY_TIER_ORDER } from './GraphicsProfiles.js';
 
 const RING_SIZE = 120;
 
+/**
+ * Tier-specific manual-mode performance warning policy.
+ *
+ * - LOW: Never warns (lowest tier; player explicitly chose LOW).
+ * - MEDIUM: Permissive mid-range ceiling so playable 20–30 FPS (33–50ms) NEVER
+ *   pressures players to drop to LOW. Warns only on genuinely severe sustained
+ *   slowdown (P50 >= 56ms / <= ~18 FPS, or P50 >= 46ms with P95 >= 82ms stutter)
+ *   persisting continuously for 12.0s.
+ * - HIGH: Visual-showcase tier; warns when genuinely struggling (P50 >= 44ms /
+ *   <= ~22.7 FPS, or P50 >= 36ms with P95 >= 62ms stutter) persisting for 8.0s.
+ *
+ * Warning Cooldown: 180,000ms (3 minutes) minimum gap between manual warnings,
+ * plus per-tier suppression when the player clicks "Keep Current".
+ */
+export const MANUAL_WARNING_COOLDOWN_MS = 180000; // 3 minutes (180s)
+
+export const MANUAL_WARNING_POLICY = Object.freeze({
+  LOW: null, // Never warn on manual LOW
+  MEDIUM: Object.freeze({
+    p50ThresholdMs: 56.0,    // <= ~17.9 FPS sustained median
+    stutterP50Ms: 46.0,      // paired with severe P95 hitching
+    p95ThresholdMs: 82.0,
+    recoveryP50Ms: 45.0,     // below this decays hold timer rapidly
+    holdDurationMs: 12000,   // 12.0s sustained severe slowdown
+    minSamples: 30,
+    suggestedTier: 'LOW',
+  }),
+  HIGH: Object.freeze({
+    p50ThresholdMs: 44.0,    // <= ~22.7 FPS sustained median
+    stutterP50Ms: 36.0,      // paired with severe P95 hitching
+    p95ThresholdMs: 62.0,
+    recoveryP50Ms: 35.0,     // below this decays hold timer rapidly
+    holdDurationMs: 8000,    // 8.0s sustained slowdown
+    minSamples: 30,
+    suggestedTier: 'MEDIUM',
+  }),
+});
+
 export default class AdaptivePerformanceController {
   constructor(config = {}) {
     this.downgradeP50Ms = config.downgradeP50Ms ?? 31.0;     // sustained >31ms (~<32 FPS)
@@ -32,8 +70,8 @@ export default class AdaptivePerformanceController {
     this.maxSwitchesPerWindow = config.maxSwitchesPerWindow ?? 3;   // max 3 auto shifts / 2 min
     this.switchWindowMs = config.switchWindowMs ?? 120000;
 
-    this.manualWarnP50Ms = config.manualWarnP50Ms ?? 38.0;   // warn manual HIGH/MED user
-    this.manualWarnHoldMs = config.manualWarnHoldMs ?? 4500;
+    this.warningCooldownMs = config.warningCooldownMs ?? MANUAL_WARNING_COOLDOWN_MS;
+    this.manualWarningPolicy = config.manualWarningPolicy ?? MANUAL_WARNING_POLICY;
 
     // Pre-allocated typed ring buffers -> ZERO per-frame garbage collection!
     this._frameRing = new Float32Array(RING_SIZE);
@@ -50,7 +88,13 @@ export default class AdaptivePerformanceController {
     this._lastSwitchAt = 0;
     this._lastDowngradeAt = 0;
     this._switchTimestamps = [];
-    this._manualWarningEmittedForTier = null;
+
+    // Manual warning suppression & cooldown state
+    this._activeWarningTier = null;
+    this._dismissedManualTiers = new Set();
+    this._lastWarningDismissedAt = -Infinity;
+    this._lastWarningEmittedAt = -Infinity;
+    this._lastSampleSource = 'live-device-frames';
 
     this.state = {
       status: 'Monitoring',
@@ -58,6 +102,9 @@ export default class AdaptivePerformanceController {
       autoSwitchCount: 0,
       lastAdaptationReason: null,
       cooldownRemainingMs: 0,
+      warningCooldownRemainingMs: 0,
+      warningSuppressedForTier: null,
+      lastWarningDetail: null,
     };
 
     this.metrics = {
@@ -88,7 +135,73 @@ export default class AdaptivePerformanceController {
       drsScale: 1.0,
       drsSteps: 0,
       samples: 0,
+      measurementSource: 'live-device-frames',
+      simulatedMetrics: false,
     };
+  }
+
+  /**
+   * Restores persisted manual warning suppression & cooldown from storage
+   * so dismissing a warning with "Keep Current" also survives a page reload.
+   */
+  restoreWarningSuppression({ dismissedWarningTier = null, lastWarningDismissedAt = null } = {}) {
+    if (dismissedWarningTier) {
+      this._dismissedManualTiers.add(dismissedWarningTier);
+      this.state.warningSuppressedForTier = dismissedWarningTier;
+    }
+    if (typeof lastWarningDismissedAt === 'number' && lastWarningDismissedAt > 0) {
+      const elapsedSinceDismiss = Math.max(0, Date.now() - lastWarningDismissedAt);
+      if (elapsedSinceDismiss < this.warningCooldownMs) {
+        this._lastWarningDismissedAt = performance.now() - elapsedSinceDismiss;
+        this.state.warningCooldownRemainingMs = Math.round(this.warningCooldownMs - elapsedSinceDismiss);
+      }
+    }
+  }
+
+  /**
+   * Called when the player chooses "Keep Current" (or dismisses a manual warning).
+   * Suppresses repeating the same warning for `tier` and starts the cooldown window.
+   */
+  dismissManualWarning(tier, nowMs = performance.now()) {
+    if (tier) {
+      this._dismissedManualTiers.add(tier);
+      this.state.warningSuppressedForTier = tier;
+    }
+    this._activeWarningTier = null;
+    this._manualWarnMs = 0;
+    this._lastWarningDismissedAt = nowMs;
+    this.state.warningCooldownRemainingMs = this.warningCooldownMs;
+    this.state.status = tier ? `Manual (${tier} kept)` : 'Manual (kept)';
+  }
+
+  /**
+   * Clears per-tier suppression for a newly selected tier (e.g. player switched
+   * HIGH -> MEDIUM manually), while preserving the global warning cooldown so
+   * players are never immediately spammed across tier switches.
+   */
+  onManualModeSelected(tier) {
+    this._activeWarningTier = null;
+    this._manualWarnMs = 0;
+    this._dismissedManualTiers.delete(tier);
+    if (this.state.warningSuppressedForTier === tier) {
+      this.state.warningSuppressedForTier = null;
+    }
+    this.state.lastWarningDetail = null;
+  }
+
+  /**
+   * Resets all manual warning suppression/cooldown state (used when returning to
+   * RECOMMENDED mode).
+   */
+  resetManualWarningState() {
+    this._activeWarningTier = null;
+    this._manualWarnMs = 0;
+    this._dismissedManualTiers.clear();
+    this._lastWarningDismissedAt = -Infinity;
+    this._lastWarningEmittedAt = -Infinity;
+    this.state.warningSuppressedForTier = null;
+    this.state.warningCooldownRemainingMs = 0;
+    this.state.lastWarningDetail = null;
   }
 
   resetWindow(clearAdaptationTimers = false) {
@@ -99,8 +212,11 @@ export default class AdaptivePerformanceController {
     this._degradedMs = 0;
     this._headroomMs = 0;
     this._manualWarnMs = 0;
+    this._lastSampleSource = 'live-device-frames';
+    this.metrics.measurementSource = 'live-device-frames';
+    this.metrics.simulatedMetrics = false;
     if (clearAdaptationTimers) {
-      this._manualWarningEmittedForTier = null;
+      this._activeWarningTier = null;
       this.state.status = 'Monitoring';
     }
   }
@@ -138,6 +254,9 @@ export default class AdaptivePerformanceController {
     m.backingWidth = backingW;
     m.backingHeight = backingH;
     m.samples = this._ringCount;
+    this._lastSampleSource = 'live-device-frames';
+    m.measurementSource = 'live-device-frames';
+    m.simulatedMetrics = false;
 
     const info = renderer?.info;
     if (info) {
@@ -226,27 +345,104 @@ export default class AdaptivePerformanceController {
     const p95 = this.metrics.p95Ms;
     const tierIdx = QUALITY_TIER_ORDER.indexOf(currentTier);
 
-    // ── MANUAL MODE: Strictly NEVER switch tiers; only issue helpful warning if struggling ──
+    // ── MANUAL MODE: Strictly NEVER switch tiers; only warn on genuine sustained poor perf ──
     if (mode !== 'RECOMMENDED') {
       this._degradedMs = 0;
       this._headroomMs = 0;
-      this.state.status = `Manual (${currentTier} locked)`;
       this.state.cooldownRemainingMs = 0;
 
-      if (tierIdx > 0 && p50 > this.manualWarnP50Ms) {
+      const policy = this.manualWarningPolicy[currentTier] || null;
+      const lastWarnEventAt = Math.max(this._lastWarningDismissedAt, this._lastWarningEmittedAt);
+      const sinceWarnEvent = Math.max(0, nowMs - lastWarnEventAt);
+      const warnCooldownRem = Number.isFinite(lastWarnEventAt) && sinceWarnEvent < this.warningCooldownMs
+        ? Math.min(this.warningCooldownMs, Math.max(0, Math.round(this.warningCooldownMs - sinceWarnEvent)))
+        : 0;
+      this.state.warningCooldownRemainingMs = warnCooldownRem;
+
+      // Manual LOW has no lower tier -> never warn
+      if (!policy || tierIdx <= 0) {
+        this._manualWarnMs = 0;
+        this.state.status = `Manual (${currentTier} locked)`;
+        return { action: 'none' };
+      }
+
+      // Already dismissed ("Keep Current") for this tier -> never repeat the same warning!
+      if (this._dismissedManualTiers.has(currentTier)) {
+        this._manualWarnMs = 0;
+        this.state.warningSuppressedForTier = currentTier;
+        this.state.status = `Manual (${currentTier} kept)`;
+        return { action: 'none' };
+      }
+
+      // Warning is already visible for this tier -> avoid duplicate emission
+      if (this._activeWarningTier === currentTier) {
+        this.state.status = `Manual (${currentTier} · notice active)`;
+        return { action: 'none' };
+      }
+
+      // Global cooldown between manual warnings (180s)
+      if (warnCooldownRem > 0) {
+        this._manualWarnMs = 0;
+        this.state.status = `Manual (${currentTier} · quiet ${Math.ceil(warnCooldownRem / 1000)}s)`;
+        return { action: 'none' };
+      }
+
+      // Require enough samples so brief scene-entry frames never trigger false warnings
+      if (this._ringCount < policy.minSamples) {
+        this.state.status = `Manual (${currentTier} locked)`;
+        return { action: 'none' };
+      }
+
+      const sustainedSlow = p50 >= policy.p50ThresholdMs;
+      const sustainedStutter = p50 >= policy.stutterP50Ms && p95 >= policy.p95ThresholdMs;
+
+      if (sustainedSlow || sustainedStutter) {
         this._manualWarnMs += dtMs;
-        if (this._manualWarnMs >= this.manualWarnHoldMs && this._manualWarningEmittedForTier !== currentTier) {
-          this._manualWarningEmittedForTier = currentTier;
-          const lowerTier = QUALITY_TIER_ORDER[tierIdx - 1];
-          return {
+        this.state.status = `Manual (${currentTier} · high load ${(this._manualWarnMs / 1000).toFixed(1)}s)`;
+
+        if (this._manualWarnMs >= policy.holdDurationMs) {
+          this._activeWarningTier = currentTier;
+          this._lastWarningEmittedAt = nowMs;
+          const holdSec = Number((this._manualWarnMs / 1000).toFixed(1));
+          const triggerKind = sustainedSlow ? 'sustained-frame-time' : 'sustained-stutter';
+          const isSim = this._lastSampleSource === 'simulated-qa-load';
+          const sourceLabel = isSim ? 'Simulated QA load' : 'Live frame pacing';
+          const triggerDetail = sustainedSlow
+            ? `P50 ${p50}ms (>= ${policy.p50ThresholdMs}ms threshold) · P95 ${p95}ms`
+            : `P50 ${p50}ms & P95 ${p95}ms (>= ${policy.stutterP50Ms}/${policy.p95ThresholdMs}ms stutter threshold)`;
+
+          const warning = {
             action: 'warn_manual',
             currentTier,
-            suggestedTier: lowerTier,
-            reason: `Sustained frame time ${p50}ms (~${this.metrics.avgFps} FPS) on manual ${currentTier}.`,
+            suggestedTier: policy.suggestedTier,
+            triggerKind,
+            measuredP50Ms: p50,
+            measuredP95Ms: p95,
+            measuredMaxMs: this.metrics.maxMs,
+            measuredAvgFps: this.metrics.avgFps,
+            measuredLow1Fps: this.metrics.low1PctFps,
+            thresholdP50Ms: policy.p50ThresholdMs,
+            thresholdP95Ms: policy.p95ThresholdMs,
+            stutterP50Ms: policy.stutterP50Ms,
+            holdDurationMs: Math.round(this._manualWarnMs),
+            requiredHoldMs: policy.holdDurationMs,
+            cooldownMs: this.warningCooldownMs,
+            measurementSource: this._lastSampleSource,
+            simulated: isSim,
+            reason: `${sourceLabel}: sustained ${p50}ms median / ${p95}ms P95 (~${this.metrics.avgFps} FPS, 1% low ${this.metrics.low1PctFps} FPS) for ${holdSec}s on manual ${currentTier}.`,
+            diagnosticSummary: `${sourceLabel} (${currentTier}): ${triggerDetail} held ${holdSec}s / ${(policy.holdDurationMs / 1000).toFixed(0)}s`,
           };
+          this.state.lastWarningDetail = warning;
+          this.state.status = `Manual (${currentTier} · notice active)`;
+          return warning;
         }
-      } else if (p50 < this.manualWarnP50Ms * 0.82) {
+      } else if (p50 <= policy.recoveryP50Ms) {
         this._manualWarnMs = Math.max(0, this._manualWarnMs - dtMs * 2);
+        this.state.status = `Manual (${currentTier} locked)`;
+      } else {
+        // Acceptable performance band (below warning threshold) -> smoothly decay any brief load spike
+        this._manualWarnMs = Math.max(0, this._manualWarnMs - dtMs * 0.75);
+        this.state.status = `Manual (${currentTier} locked)`;
       }
       return { action: 'none' };
     }
@@ -335,22 +531,38 @@ export default class AdaptivePerformanceController {
 
   /**
    * Explicit QA verification helper to test sustained adaptation, recovery,
-   * manual warning, and anti-oscillation logic deterministically.
+   * manual warning thresholds, cooldowns, and anti-oscillation deterministically.
+   * Explicitly tags metrics as 'simulated-qa-load' so diagnostics never confuse
+   * simulated QA timings with physical-device measurements.
    */
   simulateSustainedFrameTime(frameMs, durationMs, ctx) {
     // Inject a realistic frame count for `durationMs` so sustained recovery flushes stale ring samples
     const sampleCount = Math.min(RING_SIZE, Math.max(40, Math.round(durationMs / Math.max(frameMs, 8))));
+    const spikeMs = typeof ctx?.spikeP95Ms === 'number' ? ctx.spikeP95Ms : null;
     for (let i = 0; i < sampleCount; i++) {
-      this._frameRing[this._ringIdx] = frameMs;
+      // Optionally inject upper-tail spikes (~8% of frames) to test P95 stutter detection
+      const isSpike = spikeMs !== null && (i % 12 === 0);
+      this._frameRing[this._ringIdx] = isSpike ? spikeMs : frameMs;
       this._cpuRing[this._ringIdx] = 1.2;
       this._ringIdx = (this._ringIdx + 1) % RING_SIZE;
       if (this._ringCount < RING_SIZE) this._ringCount++;
     }
+    this.metrics.samples = this._ringCount;
+    this._lastSampleSource = 'simulated-qa-load';
+    this.metrics.measurementSource = 'simulated-qa-load';
+    this.metrics.simulatedMetrics = true;
     this._recomputeStats();
     return this.evaluateAdaptation({
       ...ctx,
       dtMs: durationMs,
     });
+  }
+
+  getWarningPolicy() {
+    return {
+      cooldownMs: this.warningCooldownMs,
+      tiers: this.manualWarningPolicy,
+    };
   }
 
   getSnapshot() {

@@ -355,8 +355,9 @@ class UniversalGraphicsTestApp {
       setMood: (m) => this.setMood(m),
       clearSavedPreferences: () => this.graphics.store.clear(),
       getSavedPreferences: () => this.graphics.store.load(),
-      simulateAdaptation: (frameMs, durationMs, nowOffsetMs = 0) =>
-        this.graphics.runAdaptationSimulationStep(frameMs, durationMs, nowOffsetMs),
+      dismissWarning: (nowOffsetMs = 0) => this.graphics.dismissWarning(nowOffsetMs),
+      simulateAdaptation: (frameMs, durationMs, nowOffsetMs = 0, options = {}) =>
+        this.graphics.runAdaptationSimulationStep(frameMs, durationMs, nowOffsetMs, options),
       dispose: () => this.dispose(),
     };
   }

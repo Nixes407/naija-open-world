@@ -71,6 +71,14 @@ export default class UniversalGraphicsManager {
     this.drsEnabled = urlDrs !== null ? Boolean(urlDrs) : saved.drsEnabled;
     this.restoredFromStorage = saved.restoredFromStorage && !urlMode;
 
+    // Restore persisted "Keep Current" suppression & cooldown across page reloads
+    if (this.selectedMode !== 'RECOMMENDED' && !urlMode) {
+      this.monitor.restoreWarningSuppression({
+        dismissedWarningTier: saved.dismissedWarningTier,
+        lastWarningDismissedAt: saved.lastWarningDismissedAt,
+      });
+    }
+
     if (this.selectedMode === 'RECOMMENDED') {
       // Apply neutral MEDIUM reference briefly during the ~200-350ms Lagos benchmark
       // (or LOW on restricted/software devices so even entry phones stay smooth!)
@@ -139,22 +147,37 @@ export default class UniversalGraphicsManager {
    * Manual picks immediately lock automatic tier switching and persist locally.
    */
   async setMode(rawMode, { stepAndRender = null, rerunBenchmark = false } = {}) {
+    const prevMode = this.selectedMode;
     const nextMode = normalizeGraphicsMode(rawMode);
     this.selectedMode = nextMode;
     this.activeWarning = null;
     this.callbacks.onWarning?.(null);
 
     if (nextMode === 'RECOMMENDED') {
+      this.monitor.resetManualWarningState();
       if ((rerunBenchmark || !this.benchmarkResult) && typeof stepAndRender === 'function') {
         await this.runBenchmarkAndRecommend(stepAndRender, { persist: true });
       } else {
         await this._applyTierProfile(this.detectedTier, { resetPerf: true });
-        this.store.save({ mode: 'RECOMMENDED', drsEnabled: this.drsEnabled, lastDetectedTier: this.detectedTier });
+        this.store.save({
+          mode: 'RECOMMENDED',
+          drsEnabled: this.drsEnabled,
+          lastDetectedTier: this.detectedTier,
+          dismissedWarningTier: null,
+          lastWarningDismissedAt: null,
+        });
       }
     } else {
-      // Strictly apply player's manual profile & persist!
+      // Strictly apply player's manual profile & persist without ever silently overriding!
+      if (prevMode !== nextMode) {
+        this.monitor.onManualModeSelected(nextMode);
+      }
       await this._applyTierProfile(nextMode, { resetPerf: true });
-      this.store.save({ mode: nextMode, drsEnabled: this.drsEnabled });
+      this.store.save({
+        mode: nextMode,
+        drsEnabled: this.drsEnabled,
+        dismissedWarningTier: prevMode !== nextMode ? null : undefined,
+      });
     }
 
     this._emitState();
@@ -163,6 +186,7 @@ export default class UniversalGraphicsManager {
 
   async restoreRecommended(stepAndRender = null) {
     this.drsEnabled = true;
+    this.monitor.resetManualWarningState();
     this.store.restoreRecommended();
     return this.setMode('RECOMMENDED', { stepAndRender, rerunBenchmark: Boolean(stepAndRender) });
   }
@@ -183,9 +207,26 @@ export default class UniversalGraphicsManager {
     return this.store.load();
   }
 
-  dismissWarning() {
+  /**
+   * "Keep Current" handler: preserves the player's selected manual graphics tier,
+   * suppresses repeating the same warning for this tier, and enforces the 180s
+   * warning cooldown (persisted locally so reloads don't immediately re-nag).
+   */
+  dismissWarning(nowMsOffset = 0) {
+    const keptTier = this.selectedMode !== 'RECOMMENDED' ? this.activeTier : null;
     this.activeWarning = null;
+    if (keptTier) {
+      this.monitor.dismissManualWarning(keptTier, performance.now() + nowMsOffset);
+      this.store.save({
+        mode: this.selectedMode,
+        drsEnabled: this.drsEnabled,
+        dismissedWarningTier: keptTier,
+        lastWarningDismissedAt: Date.now(),
+      });
+    }
     this.callbacks.onWarning?.(null);
+    this._emitState();
+    return this.getStateSnapshot();
   }
 
   /**
@@ -308,21 +349,23 @@ export default class UniversalGraphicsManager {
     } else if (directive.action === 'warn_manual') {
       this.activeWarning = directive;
       this.callbacks.onWarning?.(directive);
+      this._emitState();
     }
   }
 
   /**
    * Explicit QA test hook to verify adaptation, recovery, manual-lock safety,
-   * and anti-oscillation behavior deterministically.
+   * tier-specific warning thresholds, cooldowns, and anti-oscillation behavior.
+   * Tags injected frames as 'simulated-qa-load' so diagnostics remain truthful.
    */
-  async runAdaptationSimulationStep(frameMs, durationMs, nowMsOffset = 0) {
-    const drs = this.core.drs;
+  async runAdaptationSimulationStep(frameMs, durationMs, nowMsOffset = 0, options = {}) {
     const directive = this.monitor.simulateSustainedFrameTime(frameMs, durationMs, {
       mode: this.selectedMode,
       currentTier: this.activeTier,
       drsEnabled: this.drsEnabled,
       drsAtFloor: true,
       nowMs: performance.now() + nowMsOffset,
+      spikeP95Ms: options.spikeP95Ms ?? null,
     });
 
     if (directive.action === 'adapt' && this.selectedMode === 'RECOMMENDED') {
@@ -331,8 +374,15 @@ export default class UniversalGraphicsManager {
     } else if (directive.action === 'warn_manual') {
       this.activeWarning = directive;
       this.callbacks.onWarning?.(directive);
+      this._emitState();
     }
-    return { directive, activeTier: this.activeTier, selectedMode: this.selectedMode, warning: this.activeWarning };
+    return {
+      directive,
+      activeTier: this.activeTier,
+      selectedMode: this.selectedMode,
+      warning: this.activeWarning,
+      perf: this.monitor.getSnapshot(),
+    };
   }
 
   _emitState() {
@@ -357,6 +407,7 @@ export default class UniversalGraphicsManager {
       benchmark: this.benchmarkResult,
       recommendation: this.recommendationDetails,
       warning: this.activeWarning,
+      warningPolicy: this.monitor.getWarningPolicy(),
       perf,
       viewportW: window.innerWidth,
       viewportH: window.innerHeight,
