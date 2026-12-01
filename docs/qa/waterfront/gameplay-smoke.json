@@ -1,0 +1,38 @@
+{
+  "passed": true,
+  "staticBodyCount": 1244,
+  "trajectories": [
+    {
+      "x": 0,
+      "steps": 180,
+      "lastPosition": [
+        0,
+        0.899978,
+        430.173334
+      ]
+    },
+    {
+      "x": -90,
+      "steps": 180,
+      "lastPosition": [
+        -90,
+        0.899978,
+        430.173334
+      ]
+    },
+    {
+      "x": 95,
+      "steps": 180,
+      "lastPosition": [
+        95,
+        0.899978,
+        430.173334
+      ]
+    }
+  ],
+  "errors": [
+    [],
+    []
+  ],
+  "note": "Exact 1e-6-quantized trajectory and static body/shape equality, baseline vs after. Existing CANNON collision only; no physics code changed."
+}

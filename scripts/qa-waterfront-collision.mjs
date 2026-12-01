@@ -1,0 +1,14 @@
+import puppeteer from 'puppeteer';
+import fs from 'node:fs';import http from 'node:http';import path from 'node:path';import assert from 'node:assert/strict';
+const results=[];
+if(process.argv.length!==4)throw Error('Usage: node scripts/qa-waterfront-collision.mjs BASELINE_DIST AFTER_DIST');
+for(const dir of process.argv.slice(2)){
+ const server=http.createServer((req,res)=>{const f=path.join(dir,req.url.split('?')[0]==='/'?'/index.html':req.url.split('?')[0]);try{res.setHeader('Content-Type',f.endsWith('.js')?'text/javascript':f.endsWith('.html')?'text/html':'application/octet-stream');res.end(fs.readFileSync(f))}catch{res.writeHead(404);res.end()}}).listen(0,'127.0.0.1');await new Promise(r=>server.once('listening',r));
+ const b=await puppeteer.launch({headless:true,args:['--no-sandbox','--enable-unsafe-swiftshader','--disable-dev-shm-usage']});
+ try{const p=await b.newPage();await p.setViewport({width:844,height:390,deviceScaleFactor:2,isMobile:true,hasTouch:true});const errors=[];p.on('pageerror',e=>errors.push(e.message));await p.goto(`http://127.0.0.1:${server.address().port}/?gfx=low&drs=0`,{waitUntil:'domcontentloaded'});await p.waitForFunction(()=>!!window.Naija,{timeout:120000});await p.evaluate(()=>{window.requestAnimationFrame=()=>0});await new Promise(r=>setTimeout(r,1000));const result=await p.evaluate(()=>{const n=Naija,w=n.player.world;
+ const staticBodies=w.bodies.filter(b=>b.mass===0).map(b=>({position:[b.position.x,b.position.y,b.position.z],quaternion:[b.quaternion.x,b.quaternion.y,b.quaternion.z,b.quaternion.w],shapes:b.shapes.map(s=>({type:s.type,half:s.halfExtents?[s.halfExtents.x,s.halfExtents.y,s.halfExtents.z]:null,radius:s.radius??null}))}));
+ const paths=[];for(const x of [0,-90,95]){n.player.setPosition(x,.9,425);n.player.body.velocity.set(0,0,0);const positions=[];for(let i=0;i<180;i++){n.player.body.velocity.z=8;w.step(1/60,1/60,5);positions.push([n.player.body.position.x,n.player.body.position.y,n.player.body.position.z].map(v=>Math.round(v*1e6)/1e6))}paths.push({x,positions});}return{staticBodies,paths};});results.push({dir,result,errors});assert.deepEqual(errors,[]);}finally{await b.close();server.close()}
+}
+assert.deepEqual(results[0].result,results[1].result);
+assert.ok(results[1].result.paths.every(p=>p.positions.at(-1)[2]<432));
+fs.writeFileSync('docs/qa/waterfront/gameplay-smoke.json',JSON.stringify({passed:true,staticBodyCount:results[0].result.staticBodies.length,trajectories:results[1].result.paths.map(p=>({x:p.x,steps:p.positions.length,lastPosition:p.positions.at(-1)})),errors:results.map(x=>x.errors),note:'Exact 1e-6-quantized trajectory and static body/shape equality, baseline vs after. Existing CANNON collision only; no physics code changed.'},null,2));console.log('PASS waterfront collision equality: 3 approaches x 180 steps; unchanged static bodies');

@@ -1,0 +1,358 @@
+{
+  "result": {
+    "tests": [
+      {
+        "label": "profile wired LOW",
+        "pass": true,
+        "detail": "LOW"
+      },
+      {
+        "label": "profile wired MEDIUM",
+        "pass": true,
+        "detail": "MEDIUM"
+      },
+      {
+        "label": "profile wired HIGH",
+        "pass": true,
+        "detail": "HIGH"
+      },
+      {
+        "label": "profile wired RECOMMENDED",
+        "pass": true,
+        "detail": "LOW"
+      },
+      {
+        "label": "cadence LOW 5m",
+        "pass": true,
+        "detail": {
+          "updates": 120,
+          "expected": 120
+        }
+      },
+      {
+        "label": "cadence LOW 30m",
+        "pass": true,
+        "detail": {
+          "updates": 60,
+          "expected": 60
+        }
+      },
+      {
+        "label": "cadence LOW 50m",
+        "pass": true,
+        "detail": {
+          "updates": 40,
+          "expected": 40
+        }
+      },
+      {
+        "label": "cadence MEDIUM 50m",
+        "pass": true,
+        "detail": {
+          "updates": 60,
+          "expected": 60
+        }
+      },
+      {
+        "label": "cadence HIGH 50m",
+        "pass": true,
+        "detail": {
+          "updates": 120,
+          "expected": 120
+        }
+      },
+      {
+        "label": "in view So",
+        "pass": true
+      },
+      {
+        "label": "behind camera skips mixer So",
+        "pass": true,
+        "detail": {
+          "visible": false,
+          "time": 10.08333333333341,
+          "before": 10.08333333333341,
+          "radius": 1.672031337117245,
+          "center": {
+            "x": 262.0265273802778,
+            "y": 0.9043100046385513,
+            "z": -169.98099544851377
+          },
+          "position": {
+            "x": 262.0264269506207,
+            "y": 0.2,
+            "z": -164.9808560410968
+          }
+        }
+      },
+      {
+        "label": "resumes immediately So",
+        "pass": true
+      },
+      {
+        "label": "far skips mixer So",
+        "pass": true
+      },
+      {
+        "label": "near resume without catchup So",
+        "pass": true
+      },
+      {
+        "label": "in view mo",
+        "pass": true
+      },
+      {
+        "label": "behind camera skips mixer mo",
+        "pass": true,
+        "detail": {
+          "visible": false,
+          "time": 0.016666666666666666,
+          "before": 0.016666666666666666,
+          "radius": 2.051949878083472,
+          "center": {
+            "x": -106.06768314647887,
+            "y": 1.0433742492227194,
+            "z": -219.78970858816524
+          },
+          "position": {
+            "x": 262.0264269506207,
+            "y": 0.2,
+            "z": -164.9808560410968
+          }
+        }
+      },
+      {
+        "label": "resumes immediately mo",
+        "pass": true
+      },
+      {
+        "label": "far skips mixer mo",
+        "pass": true
+      },
+      {
+        "label": "near resume without catchup mo",
+        "pass": true
+      },
+      {
+        "label": "distance enter",
+        "pass": true
+      },
+      {
+        "label": "distance exit hysteresis",
+        "pass": true
+      },
+      {
+        "label": "distance exit",
+        "pass": true
+      },
+      {
+        "label": "no boundary flicker",
+        "pass": true
+      },
+      {
+        "label": "distance reenter",
+        "pass": true
+      },
+      {
+        "label": "range LOW 100m",
+        "pass": true,
+        "detail": {
+          "visible": false
+        }
+      },
+      {
+        "label": "range MEDIUM 100m",
+        "pass": true,
+        "detail": {
+          "visible": true
+        }
+      },
+      {
+        "label": "range MEDIUM 150m",
+        "pass": true,
+        "detail": {
+          "visible": false
+        }
+      },
+      {
+        "label": "range HIGH 150m",
+        "pass": true,
+        "detail": {
+          "visible": true
+        }
+      },
+      {
+        "label": "animated bounds + safe frustum all 16 NPCs",
+        "pass": true,
+        "detail": {
+          "verticesChecked": 9015721,
+          "violations": 0,
+          "frustumFalse": 0
+        }
+      },
+      {
+        "label": "quest proximity available while facing away",
+        "pass": true
+      },
+      {
+        "label": "quest dialogue intact",
+        "pass": true
+      },
+      {
+        "label": "vendor proximity available",
+        "pass": true
+      },
+      {
+        "label": "vendor menu intact",
+        "pass": true
+      },
+      {
+        "label": "all NPCs retained",
+        "pass": true
+      },
+      {
+        "label": "quest prompt mile12_supply",
+        "pass": true
+      },
+      {
+        "label": "quest dialogue mile12_supply",
+        "pass": true
+      },
+      {
+        "label": "quest marker retained mile12_supply",
+        "pass": true
+      },
+      {
+        "label": "quest prompt cv_express",
+        "pass": true
+      },
+      {
+        "label": "quest dialogue cv_express",
+        "pass": true
+      },
+      {
+        "label": "quest marker retained cv_express",
+        "pass": true
+      },
+      {
+        "label": "quest prompt balogun_ankara",
+        "pass": true
+      },
+      {
+        "label": "quest dialogue balogun_ankara",
+        "pass": true
+      },
+      {
+        "label": "quest marker retained balogun_ankara",
+        "pass": true
+      },
+      {
+        "label": "quest prompt vi_executive",
+        "pass": true
+      },
+      {
+        "label": "quest dialogue vi_executive",
+        "pass": true
+      },
+      {
+        "label": "quest marker retained vi_executive",
+        "pass": true
+      },
+      {
+        "label": "economy prompt buka_oshodi",
+        "pass": true
+      },
+      {
+        "label": "economy menu buka_oshodi",
+        "pass": true
+      },
+      {
+        "label": "economy prompt buka_yaba",
+        "pass": true
+      },
+      {
+        "label": "economy menu buka_yaba",
+        "pass": true
+      },
+      {
+        "label": "economy prompt buka_lekki",
+        "pass": true
+      },
+      {
+        "label": "economy menu buka_lekki",
+        "pass": true
+      },
+      {
+        "label": "economy prompt atm_ikeja",
+        "pass": true
+      },
+      {
+        "label": "economy menu atm_ikeja",
+        "pass": true
+      },
+      {
+        "label": "economy prompt atm_lekki",
+        "pass": true
+      },
+      {
+        "label": "economy menu atm_lekki",
+        "pass": true
+      },
+      {
+        "label": "economy prompt atm_vi",
+        "pass": true
+      },
+      {
+        "label": "economy menu atm_vi",
+        "pass": true
+      },
+      {
+        "label": "economy prompt shop_comp_village",
+        "pass": true
+      },
+      {
+        "label": "economy menu shop_comp_village",
+        "pass": true
+      },
+      {
+        "label": "economy prompt shop_yaba",
+        "pass": true
+      },
+      {
+        "label": "economy menu shop_yaba",
+        "pass": true
+      },
+      {
+        "label": "economy prompt shop_balogun",
+        "pass": true
+      },
+      {
+        "label": "economy menu shop_balogun",
+        "pass": true
+      }
+    ],
+    "stats": {
+      "quest": {
+        "totalNPCs": 4,
+        "visibleNPCs": 1,
+        "culledNPCs": 3,
+        "activeMixers": 1,
+        "animationUpdates": 1,
+        "presentationUpdates": 1,
+        "proximityChecks": 4,
+        "aiUpdates": 1
+      },
+      "economy": {
+        "totalNPCs": 12,
+        "visibleNPCs": 0,
+        "culledNPCs": 12,
+        "activeMixers": 0,
+        "animationUpdates": 0,
+        "presentationUpdates": 0,
+        "proximityChecks": 9,
+        "aiUpdates": 0
+      }
+    }
+  },
+  "errors": []
+}

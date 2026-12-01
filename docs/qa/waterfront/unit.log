@@ -1,0 +1,119 @@
+TAP version 13
+# Subtest: LOW animation budget at 5m
+ok 1 - LOW animation budget at 5m
+  ---
+  duration_ms: 7.876411
+  ...
+# Subtest: LOW animation budget at 30m
+ok 2 - LOW animation budget at 30m
+  ---
+  duration_ms: 3.039072
+  ...
+# Subtest: LOW animation budget at 50m
+ok 3 - LOW animation budget at 50m
+  ---
+  duration_ms: 2.88109
+  ...
+# Subtest: MEDIUM animation budget at 5m
+ok 4 - MEDIUM animation budget at 5m
+  ---
+  duration_ms: 2.114246
+  ...
+# Subtest: MEDIUM animation budget at 50m
+ok 5 - MEDIUM animation budget at 50m
+  ---
+  duration_ms: 1.757545
+  ...
+# Subtest: HIGH animation budget at 50m
+ok 6 - HIGH animation budget at 50m
+  ---
+  duration_ms: 3.300918
+  ...
+# Subtest: far/offscreen mixers stop and return without hidden-time catchup
+ok 7 - far/offscreen mixers stop and return without hidden-time catchup
+  ---
+  duration_ms: 6.104081
+  ...
+# Subtest: nearby characters remain animation-ready behind camera
+ok 8 - nearby characters remain animation-ready behind camera
+  ---
+  duration_ms: 3.918088
+  ...
+# Subtest: distance hysteresis prevents boundary flicker
+ok 9 - distance hysteresis prevents boundary flicker
+  ---
+  duration_ms: 0.734035
+  ...
+# Subtest: live profile changes restore distant actors
+ok 10 - live profile changes restore distant actors
+  ---
+  duration_ms: 0.408296
+  ...
+# Subtest: sphere crossing view edge is retained
+ok 11 - sphere crossing view edge is retained
+  ---
+  duration_ms: 0.343288
+  ...
+# Subtest: stats expose real mixer updates separately from relevance
+ok 12 - stats expose real mixer updates separately from relevance
+  ---
+  duration_ms: 0.37552
+  ...
+# RGBELoader has been deprecated. Please use HDRLoader instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# THREE.Clock: This module has been deprecated. Please use THREE.Timer instead.
+# Subtest: only static barriers and pilings are merged; all triangles/materials retained
+ok 13 - only static barriers and pilings are merged; all triangles/materials retained
+  ---
+  duration_ms: 38.746777
+  ...
+# Subtest: striped barriers reuse their original two materials and preserve both colors
+ok 14 - striped barriers reuse their original two materials and preserve both colors
+  ---
+  duration_ms: 9.831259
+  ...
+# Subtest: finite local bounds contain all merged vertices and stay spatially small
+ok 15 - finite local bounds contain all merged vertices and stay spatially small
+  ---
+  duration_ms: 13.362171
+  ...
+# Subtest: water, transparent foam, decks, boats and oil rig stay separate
+ok 16 - water, transparent foam, decks, boats and oil rig stay separate
+  ---
+  duration_ms: 20.59995
+  ...
+# Subtest: LOW water profile and animation path unchanged
+ok 17 - LOW water profile and animation path unchanged
+  ---
+  duration_ms: 19.960983
+  ...
+# Subtest: MEDIUM water profile and animation path unchanged
+ok 18 - MEDIUM water profile and animation path unchanged
+  ---
+  duration_ms: 18.218393
+  ...
+# Subtest: HIGH water profile and animation path unchanged
+ok 19 - HIGH water profile and animation path unchanged
+  ---
+  duration_ms: 6.575724
+  ...
+# Subtest: spatial batches are rejected as the camera approaches, retreats and turns away
+ok 20 - spatial batches are rejected as the camera approaches, retreats and turns away
+  ---
+  duration_ms: 8.2595
+  ...
+1..20
+# tests 20
+# suites 0
+# pass 20
+# fail 0
+# cancelled 0
+# skipped 0
+# todo 0
+# duration_ms 434.809036

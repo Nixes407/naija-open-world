@@ -1,0 +1,215 @@
+{
+  "checks": [
+    {
+      "name": "same viewport",
+      "pass": true
+    },
+    {
+      "name": "zero page errors",
+      "pass": true
+    },
+    {
+      "name": "waterfront geometry/UV/normals/material/flags equivalence",
+      "pass": true
+    },
+    {
+      "name": "all triangles retained",
+      "pass": true
+    },
+    {
+      "name": "same material and texture counts",
+      "pass": true
+    },
+    {
+      "name": "full waterfront meshes 173 -> 51",
+      "pass": true
+    },
+    {
+      "name": "geometry array growth under 64 KiB",
+      "pass": true
+    },
+    {
+      "name": "small finite cullable barrier/piling bounds",
+      "pass": true
+    },
+    {
+      "name": "LOW: water properties/animation/buffer unchanged",
+      "pass": true
+    },
+    {
+      "name": "LOW/overview: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "LOW/approach: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "LOW/near: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "LOW/away: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "LOW/west: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "LOW: overview 173 -> 51 calls, same triangles",
+      "pass": true
+    },
+    {
+      "name": "LOW: facing away rejects every new static batch",
+      "pass": true
+    },
+    {
+      "name": "LOW/approach: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "LOW/near: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "LOW/west: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM: water properties/animation/buffer unchanged",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/overview: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/approach: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/near: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/away: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/west: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM: overview 173 -> 51 calls, same triangles",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM: facing away rejects every new static batch",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/approach: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/near: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "MEDIUM/west: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "HIGH: water properties/animation/buffer unchanged",
+      "pass": true
+    },
+    {
+      "name": "HIGH/overview: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "HIGH/approach: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "HIGH/near: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "HIGH/away: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "HIGH/west: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "HIGH: overview 173 -> 51 calls, same triangles",
+      "pass": true
+    },
+    {
+      "name": "HIGH: facing away rejects every new static batch",
+      "pass": true
+    },
+    {
+      "name": "HIGH/approach: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "HIGH/near: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "HIGH/west: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED: water properties/animation/buffer unchanged",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/overview: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/approach: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/near: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/away: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/west: matched camera and non-increasing draw calls",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED: overview 173 -> 51 calls, same triangles",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED: facing away rejects every new static batch",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/approach: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/near: PNG byte-identical",
+      "pass": true
+    },
+    {
+      "name": "RECOMMENDED/west: PNG byte-identical",
+      "pass": true
+    }
+  ],
+  "passed": 52,
+  "failed": 0,
+  "geometryByteDelta": 57648
+}

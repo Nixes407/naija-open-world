@@ -160,13 +160,27 @@ export default class WaterSystem {
       deck.receiveShadow = true;
       this._group.add(deck);
 
+      // Static pilings only: keep the deck and moored boat parts separate.
+      // This detached identity group lets the existing batcher bake coordinates
+      // without introducing a parent/world transform into the merged vertices.
+      const pilings = new THREE.Group();
+      pilings.name = `waterfront_jetty_pilings_${jx}`;
       for (const px of [-7.2, 0, 7.2]) {
         for (const pz of [4, 12, 20]) {
           const piling = new THREE.Mesh(new THREE.CylinderGeometry(0.22, 0.24, 2.2, 6), postMat);
           piling.position.set(jx + px, -0.8, shoreZ + pz);
-          this._group.add(piling);
+          pilings.add(piling);
         }
       }
+
+      // Nine opaque cylinders share a material and shadow flags. Their entire
+      // footprint is <15m x 17m, so one batch retains useful frustum rejection.
+      assets.batchStaticGroup(pilings, { quadrants: false });
+      for (const mesh of pilings.children) {
+        mesh.name = `waterfront_pilings_batch_${jx}`;
+        mesh.geometry.computeBoundingBox();
+      }
+      this._group.add(pilings);
 
       // Moored Lagos Lagoon speedboat drifting beside jetty!
       const bx = jx + 14;
@@ -188,13 +202,28 @@ export default class WaterSystem {
     // Classic Lagos Waterfront Black-and-White Striped Concrete Barriers along Seawall Boulevard!
     const barWhite = new THREE.MeshStandardMaterial({ color: '#f1f5f9', roughness: 0.72 });
     const barBlack = new THREE.MeshStandardMaterial({ color: '#1e293b', roughness: 0.78 });
+    const barriers = new THREE.Group();
+    barriers.name = 'waterfront_seawall_barriers';
     let bIdx = 0;
     for (let bx = -400; bx <= 400; bx += 6.0) {
       const seg = new THREE.Mesh(new THREE.BoxGeometry(5.8, 0.72, 0.48), bIdx % 2 === 0 ? barWhite : barBlack);
       seg.position.set(bx, 0.36, shoreZ - 1.7);
-      this._group.add(seg);
+      barriers.add(seg);
       bIdx++;
     }
+
+    // Do NOT batch the entire water group: the normal-mapped lagoon, transparent
+    // foam, boats, decks and rig retain their original materials/independence.
+    // These boxes have only position/normal/uv attributes (no vertex colors),
+    // compatible with AssetManager's existing static merge path. Material UUID
+    // + shadow flags keep the alternating black/white materials distinct.
+    // 64m cells avoid one 800m-wide batch that defeats along-shore culling.
+    assets.batchStaticGroup(barriers, { quadrants: true, cellSize: 64 });
+    barriers.children.forEach((mesh, index) => {
+      mesh.name = `waterfront_barrier_batch_${index}`;
+      mesh.geometry.computeBoundingBox(); // batcher already computes the sphere
+    });
+    this._group.add(barriers);
 
     // Iconic Lagos Harbour / Apapa Offshore Jack-Up Oil Rig Platform out in the Lagoon!
     const rigG = new THREE.Group();
