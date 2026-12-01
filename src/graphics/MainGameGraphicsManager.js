@@ -23,7 +23,7 @@ import AdaptivePerformanceController from './AdaptivePerformanceController.js';
 export default class MainGameGraphicsManager {
   constructor({ renderer, systems = {}, simulationPreset = null, callbacks = {}, isGameplayActive = null }) {
     this.renderer = renderer; // src/core/Renderer.js instance
-    this.systems = systems; // { traffic, water, billboards }
+    this.systems = systems; // { traffic, water, billboards, missions, economy }
     this.callbacks = callbacks;
     this.simulationPreset = simulationPreset;
     this.isGameplayActive = isGameplayActive;
@@ -257,6 +257,8 @@ export default class MainGameGraphicsManager {
 
     // 3. Apply real world-system quality levers (without removing any Lagos features!)
     this.systems.traffic?.setGraphicsProfile?.(profile);
+    this.systems.missions?.setGraphicsProfile?.(profile);
+    this.systems.economy?.setGraphicsProfile?.(profile);
     this.systems.water?.setGraphicsProfile?.(profile);
     this.systems.billboards?.userData?.setQualityInterval?.(profile.billboardVideoIntervalSec);
 

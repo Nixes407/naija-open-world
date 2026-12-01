@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
+import NPCVisibilityBudget from '../graphics/NPCVisibilityBudget.js';
 
 /**
  * MissionSystem.js
@@ -140,6 +141,7 @@ export default class MissionSystem {
     this.trackedNpc = null;    // mission object when tracking a Quest NPC to go talk to
     this.completedIds = new Set();
     this._npcEntries = [];
+    this._npcBudget = new NPCVisibilityBudget(player?.camera);
     this._nearNpc = null;
     this._modalOpen = false;
     this._pulseT = 0;
@@ -252,11 +254,15 @@ export default class MissionSystem {
           animations.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
           animations.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
           animations[0];
+        let clip = null;
         if (rawIdle) {
-          const clip = rawIdle.clone();
+          clip = rawIdle.clone();
           clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
           mixer.clipAction(clip).play();
         }
+        assets.prepareNPCIdleCulling(model, mixer, clip);
+        entry.model = model;
+        entry.visual = this._npcBudget.add(model, mixer);
         entry.mixer = mixer;
       }).catch(() => {});
     }
@@ -575,21 +581,32 @@ export default class MissionSystem {
     if (this._modal) this._modal.style.display = 'none';
   }
 
+  setGraphicsProfile(profile) { this._npcBudget.setGraphicsProfile(profile); }
+
+  getGraphicsStats() { return this._npcBudget.getStats(); }
+
   update(dt, playerPos) {
     const safeDt = Math.min(dt, 0.05);
     this._pulseT += safeDt;
+
+    const presentation = this._npcBudget.update(safeDt, playerPos);
+    presentation.proximityChecks = this._npcEntries.length;
+    presentation.aiUpdates = 0; // Count nearby facing updates, not a locomotion AI.
 
     // 1. Animate Quest NPCs & detect proximity for "🗣️ Talk to [NPC]" button!
     let closest = null;
     let closestDist = 9.0;
     for (const entry of this._npcEntries) {
-      if (entry.mixer) entry.mixer.update(safeDt);
-      entry.marker.rotation.y += safeDt * 2.0;
-      entry.marker.position.y = 2.45 + Math.sin(this._pulseT * 3.0) * 0.16;
+      if (entry.visual?.relevant) {
+        entry.marker.rotation.y += safeDt * 2.0;
+        entry.marker.position.y = 2.45 + Math.sin(this._pulseT * 3.0) * 0.16;
+        presentation.presentationUpdates++;
+      }
 
       if (playerPos) {
         const d = Math.hypot(playerPos.x - entry.mission.npc.x, playerPos.z - entry.mission.npc.z);
         if (d < 22) {
+          presentation.aiUpdates++;
           // Politely face the approaching player!
           entry.anchor.rotation.y = Math.atan2(playerPos.x - entry.mission.npc.x, playerPos.z - entry.mission.npc.z);
         }

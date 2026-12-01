@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import assets from '../core/AssetManager.js';
+import NPCVisibilityBudget from '../graphics/NPCVisibilityBudget.js';
 import cloudSave from './CloudSaveService.js';
 import { PHONE_CATALOG, getPhoneById, getSwapDifference } from './PhoneCatalog.js';
 
@@ -53,8 +54,9 @@ const SHOP_MENU = [
 ];
 
 export default class EconomySystem {
-  constructor(scene, playerState, { onToast, getDistrictName } = {}) {
+  constructor(scene, playerState, { onToast, getDistrictName, camera = null } = {}) {
     this.scene = scene;
+    this._npcBudget = new NPCVisibilityBudget(camera);
     this.playerState = playerState;
     this.onToast = onToast || (() => {});
     this.getDistrictName = getDistrictName || (() => 'Lagos');
@@ -617,20 +619,21 @@ export default class EconomySystem {
 
       holder.add(model);
 
-      if (animations?.length) {
-        const mixer = new THREE.AnimationMixer(model);
-        const rawIdle =
-          animations.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
-          animations.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
-          animations[0];
-        if (rawIdle) {
-          // Strip root.position so Idle_Loop never shifts Mama Put Madam / Bank Guard underground!
-          const clip = rawIdle.clone();
-          clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
-          mixer.clipAction(clip).play();
-        }
-        this._npcMixers.push(mixer);
+      const mixer = new THREE.AnimationMixer(model);
+      const rawIdle =
+        animations?.find((c) => /^idle_loop$|^idle$/i.test(c.name)) ||
+        animations?.find((c) => /idle/i.test(c.name) && !/crouch|swim|spell/i.test(c.name)) ||
+        animations?.[0];
+      let clip = null;
+      if (rawIdle) {
+        // Strip root.position so Idle_Loop never shifts Mama Put Madam / Bank Guard underground!
+        clip = rawIdle.clone();
+        clip.tracks = clip.tracks.filter((tr) => tr.name !== 'root.position');
+        mixer.clipAction(clip).play();
       }
+      assets.prepareNPCIdleCulling(model, mixer, clip);
+      this._npcBudget.add(model, mixer);
+      this._npcMixers.push(mixer);
     }).catch(() => {});
   }
 
@@ -980,10 +983,16 @@ export default class EconomySystem {
     if (this._modal) this._modal.style.display = 'none';
   }
 
+  setGraphicsProfile(profile) { this._npcBudget.setGraphicsProfile(profile); }
+
+  getGraphicsStats() { return this._npcBudget.getStats(); }
+
   update(playerPos, dt = 0.016) {
     // Animate Mama Put Madam & Bank Security Guards cleanly!
     const safeDt = Math.min(dt || 0.016, 0.05);
-    for (const m of this._npcMixers) m.update(safeDt);
+    const presentation = this._npcBudget.update(safeDt, playerPos);
+    presentation.proximityChecks = playerPos ? LAGOS_ECONOMY_SPOTS.length : 0;
+    presentation.aiUpdates = 0; // Vendors/guards are stationary, not crowd locomotion AI.
 
     if (!playerPos) return;
     let best = null;

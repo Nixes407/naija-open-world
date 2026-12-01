@@ -747,6 +747,62 @@ class AssetManager {
   }
 
   /**
+   * Opt-in only for stationary quest/vendor idle rigs. The generic loader keeps
+   * frustumCulled=false because a bind-pose geometry sphere is unsafe for skinning.
+   * Sample the actual root-motion-filtered clip AFTER styling, including hats/hair,
+   * and pad the envelope. No per-frame CPU vertex/bounds recomputation is needed.
+   * Call again if this NPC is ever assigned a different animation clip.
+   */
+  prepareNPCIdleCulling(model, mixer, clip) {
+    const meshes = [];
+    model.traverse((o) => { if (o.isMesh) meshes.push(o); });
+    const envelopes = new Map(meshes.map((o) => [o, new THREE.Box3()]));
+    const full = new THREE.Box3();
+    const inverse = new THREE.Matrix4();
+    const box = new THREE.Box3();
+    const savedTime = mixer.time;
+    const samples = clip ? 32 : 1;
+    for (let i = 0; i <= samples; i++) {
+      mixer.setTime(clip ? clip.duration * i / samples : 0);
+      model.parent?.updateWorldMatrix(true, false);
+      // SkinnedMesh.updateMatrixWorld updates bindMatrixInverse; the generic
+      // updateWorldMatrix path does not, and would produce world-sized bounds.
+      model.updateMatrixWorld(true);
+      inverse.copy(model.matrixWorld).invert();
+      for (const o of meshes) {
+        if (o.isSkinnedMesh) {
+          o.computeBoundingBox(); // Uses current deformed vertices, NOT bind-pose geometry.
+          box.copy(o.boundingBox);
+          envelopes.get(o).union(box);
+        } else {
+          if (!o.geometry.boundingBox) o.geometry.computeBoundingBox();
+          box.copy(o.geometry.boundingBox);
+        }
+        box.applyMatrix4(o.matrixWorld).applyMatrix4(inverse);
+        full.union(box);
+      }
+    }
+    // Sampling is not an analytic extrema proof: use a generous 20% diagonal
+    // safety margin. QA samples independent timestamps across the entire clip.
+    for (const o of meshes) {
+      if (o.isSkinnedMesh) {
+        const envelope = envelopes.get(o);
+        const pad = envelope.getSize(new THREE.Vector3()).length() * 0.20;
+        envelope.expandByScalar(Math.max(0.01, pad));
+        o.boundingBox = envelope;
+        o.boundingSphere = envelope.getBoundingSphere(new THREE.Sphere());
+      }
+      o.frustumCulled = true;
+    }
+    full.expandByScalar(Math.max(0.01, full.getSize(new THREE.Vector3()).length() * 0.20));
+    model.userData.npcCullSphere = full.getBoundingSphere(new THREE.Sphere());
+    model.userData.npcIdleClip = clip;
+    mixer.setTime(savedTime);
+    model.updateMatrixWorld(true);
+    return model.userData.npcCullSphere;
+  }
+
+  /**
    * Style ANY rigged Quaternius human (male or female) with bone-accurate
    * natural melanin skin (face/neck/arms/hands), modest Nigerian clothing
    * (Ankara/Polo/Uniform shirt + Trousers/Skirt + Shoes), realistic 3D hair

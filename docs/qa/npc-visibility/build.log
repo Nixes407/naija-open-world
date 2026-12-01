@@ -1,0 +1,32 @@
+
+> naija-open-world@0.1.0 build
+> vite build
+
+vite v8.3.2 building client environment for production...
+transforming...
+✓ 129 modules transformed.
+rendering chunks...
+computing gzip size...
+dist/phase2-test.html                                    0.71 kB │ gzip:   0.41 kB
+dist/phase25-test.html                                   2.07 kB │ gzip:   1.17 kB
+dist/phase26-test.html                                   2.08 kB │ gzip:   1.16 kB
+dist/phase261-test.html                                  2.46 kB │ gzip:   1.31 kB
+dist/graphics-test.html                                  2.55 kB │ gzip:   1.31 kB
+dist/phase1-test.html                                    3.25 kB │ gzip:   1.53 kB
+dist/index.html                                          7.16 kB │ gzip:   2.77 kB
+dist/assets/defineProperty-BbfpZ9Tg.js                   0.70 kB │ gzip:   0.39 kB
+dist/assets/preload-helper-DjzSQ1t3.js                   1.38 kB │ gzip:   0.75 kB
+dist/assets/phase1Test-DlG7kFnY.js                      10.66 kB │ gzip:   4.31 kB │ map:    33.77 kB
+dist/assets/OrbitControls-De79tgLe.js                   19.90 kB │ gzip:   4.44 kB │ map:    64.93 kB
+dist/assets/AdaptivePerformanceController-DDSMlTaP.js   28.50 kB │ gzip:   8.80 kB │ map:    86.58 kB
+dist/assets/phase261Test-BuUV7xaF.js                    30.32 kB │ gzip:   9.07 kB │ map:    64.09 kB
+dist/assets/graphicsTest-ccJwik0k.js                    50.46 kB │ gzip:  13.43 kB │ map:    98.80 kB
+dist/assets/NigerianNPCSystem261-BGEytmR3.js            94.80 kB │ gzip:  29.00 kB │ map:   309.52 kB
+dist/assets/phase25Test-BKClBKq2.js                    104.46 kB │ gzip:  31.87 kB │ map:   316.32 kB
+dist/assets/phase2Test-CwNZ8UdR.js                     108.25 kB │ gzip:  32.16 kB │ map:   345.22 kB
+dist/assets/phase26Test-CjO6LIQt.js                    115.20 kB │ gzip:  35.03 kB │ map:   344.39 kB
+dist/assets/main-R370wdwO.js                           563.14 kB │ gzip: 163.96 kB │ map: 1,838.04 kB
+dist/assets/three.webgpu-Cb6NJ-I5.js                   581.73 kB │ gzip: 162.28 kB │ map: 3,219.24 kB
+dist/assets/AssetManager-DvvmEJ0C.js                   751.16 kB │ gzip: 194.53 kB │ map: 3,395.88 kB
+
+✓ built in 1.46s

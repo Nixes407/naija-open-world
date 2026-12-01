@@ -1,0 +1,59 @@
+{
+  "result": {
+    "camera": {
+      "position": [
+        136,
+        3,
+        -130
+      ],
+      "quaternion": [
+        -0.06622725767146535,
+        0,
+        0,
+        0.9978045652036861
+      ]
+    },
+    "player": [
+      136,
+      0.2,
+      -136
+    ],
+    "groups": {},
+    "animationCallsOver120Ticks": {
+      "quest": 0,
+      "economy": 120
+    },
+    "stats": {
+      "quest": {
+        "totalNPCs": 4,
+        "visibleNPCs": 0,
+        "culledNPCs": 4,
+        "activeMixers": 0,
+        "animationUpdates": 0,
+        "presentationUpdates": 0,
+        "proximityChecks": 4,
+        "aiUpdates": 0
+      },
+      "economy": {
+        "totalNPCs": 12,
+        "visibleNPCs": 1,
+        "culledNPCs": 11,
+        "activeMixers": 1,
+        "animationUpdates": 1,
+        "presentationUpdates": 0,
+        "proximityChecks": 9,
+        "aiUpdates": 0
+      }
+    },
+    "questEntries": 4,
+    "economyMixers": 12,
+    "renderer": {
+      "frame": 81,
+      "calls": 298,
+      "triangles": 1229773,
+      "points": 0,
+      "lines": 1192
+    }
+  },
+  "errors": []
+}

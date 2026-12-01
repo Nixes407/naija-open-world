@@ -103,6 +103,10 @@ export function createMainGameProfiles(deviceCtx = {}) {
       vehicleCullDistance: 115,
       npcCullDistance: 65,
       maxVisibleNPCs: 6,
+      npcNearAnimationDistance: 18,
+      npcMidAnimationDistance: 35,
+      npcMidAnimationIntervalSec: 1 / 30,
+      npcFarAnimationIntervalSec: 0.05,
       npcAnimIntervalSec: 0.05, // 20 Hz skeletal update
     },
 
@@ -139,6 +143,10 @@ export function createMainGameProfiles(deviceCtx = {}) {
       vehicleCullDistance: 195,
       npcCullDistance: 110,
       maxVisibleNPCs: 10,
+      npcNearAnimationDistance: 18,
+      npcMidAnimationDistance: 35,
+      npcMidAnimationIntervalSec: 1 / 30,
+      npcFarAnimationIntervalSec: 1 / 30,
       npcAnimIntervalSec: 0.033, // 30 Hz skeletal update
     },
 
@@ -175,6 +183,10 @@ export function createMainGameProfiles(deviceCtx = {}) {
       vehicleCullDistance: 310,
       npcCullDistance: 175,
       maxVisibleNPCs: 14,
+      npcNearAnimationDistance: 18,
+      npcMidAnimationDistance: 35,
+      npcMidAnimationIntervalSec: 0,
+      npcFarAnimationIntervalSec: 0,
       npcAnimIntervalSec: 0.0, // Every frame skeletal update
     },
   };

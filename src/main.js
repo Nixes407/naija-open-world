@@ -218,6 +218,7 @@ const regionHUD = new RegionHUD(player, {
 });
 const missionSystem = new MissionSystem(renderer.scene, player, playerState);
 const economySystem = new EconomySystem(renderer.scene, playerState, {
+  camera: renderer.camera,
   onToast: (msg) => missionSystem.showToast(msg),
   getDistrictName: () => worldBuilder.getDistrictAt(player.position.x, player.position.z),
 });
@@ -366,6 +367,8 @@ const graphicsManager = new MainGameGraphicsManager({
   renderer,
   systems: {
     traffic: trafficAndCrowds,
+    missions: missionSystem,
+    economy: economySystem,
     water: waterSystem,
     billboards: lagosBillboards,
   },

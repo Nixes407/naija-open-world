@@ -1,0 +1,68 @@
+{
+  "result": {
+    "camera": {
+      "position": [
+        122,
+        2,
+        -121
+      ],
+      "quaternion": [
+        -0.08639357998929732,
+        0.013059488249184377,
+        0.001132588271470678,
+        0.9961748422576782
+      ]
+    },
+    "player": [
+      122,
+      0.2,
+      -124
+    ],
+    "groups": {
+      "lagos_quest_giver_npcs": {
+        "calls": 2,
+        "triangles": 248
+      },
+      "lagos_economy_npcs": {
+        "calls": 9,
+        "triangles": 15500
+      }
+    },
+    "animationCallsOver120Ticks": {
+      "quest": 0,
+      "economy": 120
+    },
+    "stats": {
+      "quest": {
+        "totalNPCs": 4,
+        "visibleNPCs": 0,
+        "culledNPCs": 4,
+        "activeMixers": 0,
+        "animationUpdates": 0,
+        "presentationUpdates": 0,
+        "proximityChecks": 4,
+        "aiUpdates": 0
+      },
+      "economy": {
+        "totalNPCs": 12,
+        "visibleNPCs": 1,
+        "culledNPCs": 11,
+        "activeMixers": 1,
+        "animationUpdates": 1,
+        "presentationUpdates": 0,
+        "proximityChecks": 9,
+        "aiUpdates": 0
+      }
+    },
+    "questEntries": 4,
+    "economyMixers": 12,
+    "renderer": {
+      "frame": 81,
+      "calls": 372,
+      "triangles": 1272925,
+      "points": 0,
+      "lines": 1192
+    }
+  },
+  "errors": []
+}

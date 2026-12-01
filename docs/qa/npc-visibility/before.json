@@ -1,0 +1,50 @@
+{
+  "result": {
+    "camera": {
+      "position": [
+        136,
+        3,
+        -130
+      ],
+      "quaternion": [
+        -0.06622725767146535,
+        0,
+        0,
+        0.9978045652036861
+      ]
+    },
+    "player": [
+      136,
+      0.2,
+      -136
+    ],
+    "groups": {
+      "lagos_quest_giver_npcs": {
+        "calls": 24,
+        "triangles": 58014
+      },
+      "lagos_economy_npcs": {
+        "calls": 72,
+        "triangles": 174784
+      }
+    },
+    "animationCallsOver120Ticks": {
+      "quest": 480,
+      "economy": 1440
+    },
+    "stats": {
+      "quest": null,
+      "economy": null
+    },
+    "questEntries": 4,
+    "economyMixers": 12,
+    "renderer": {
+      "frame": 84,
+      "calls": 394,
+      "triangles": 1462571,
+      "points": 0,
+      "lines": 1192
+    }
+  },
+  "errors": []
+}
